@@ -1,0 +1,104 @@
+{
+ "cuisine": {
+  "courses": [
+   {
+    "done": false,
+    "id": "cs000001",
+    "item": "Blanc de poulet",
+    "qte": "1,2 kg",
+    "rayon": "viande/poisson"
+   },
+   {
+    "done": true,
+    "id": "cs000002",
+    "item": "Riz",
+    "qte": "1 kg",
+    "rayon": "épicerie"
+   },
+   {
+    "done": false,
+    "id": "cs000003",
+    "item": "Brocolis",
+    "qte": "2 sachets",
+    "rayon": "surgelés"
+   }
+  ],
+  "recettes": [
+   {
+    "etapes": [
+     "Cuire le riz.",
+     "Cuire le poulet."
+    ],
+    "id": "rc000001",
+    "ingredients": [
+     "200 g de poulet",
+     "90 g de riz"
+    ],
+    "kcal": 1500,
+    "prot": 100,
+    "tags": [
+     "batch",
+     "jour muscu"
+    ],
+    "titre": "Poulet riz (simulation)"
+   },
+   {
+    "etapes": [
+     "Battre, cuire 4 min."
+    ],
+    "id": "rc000002",
+    "ingredients": [
+     "4 œufs"
+    ],
+    "kcal": 600,
+    "prot": 40,
+    "tags": [
+     "rapide"
+    ],
+    "titre": "Omelette (simulation)"
+   },
+   {
+    "etapes": [],
+    "id": "rc000003",
+    "ingredients": [],
+    "kcal": 0,
+    "prot": 0,
+    "tags": [
+     "rapide"
+    ],
+    "titre": "<img src=x onerror=alert(1)>"
+   }
+  ],
+  "semaine": {
+   "debut": "2026-11-30",
+   "repas": [
+    {
+     "jour": "lundi",
+     "recette": "rc000002"
+    },
+    {
+     "jour": "mardi",
+     "recette": "rc000001"
+    },
+    {
+     "jour": "mercredi",
+     "recette": null
+    }
+   ]
+  }
+ },
+ "maj": "2026-11-27T08:00:00Z",
+ "style": {
+  "pieces": [
+   {
+    "cat": "haut",
+    "id": "st000001",
+    "nom": "Veste fictive",
+    "statut": "possede"
+   }
+  ]
+ },
+ "xp": {
+  "total": 120
+ }
+}
