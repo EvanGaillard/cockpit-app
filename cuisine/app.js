@@ -1,7 +1,9 @@
 /* Alimentation · appli séparée (lot 1 : menu de la semaine, recettes, courses).
  * Données : document « perso » du dépôt privé, partie `cuisine` SEULEMENT (le reste de perso n'est jamais modifié) :
  *   recettes:[{id,titre,kcal,prot,ingredients:[texte],etapes:[texte],tags:[texte]}]
- *   semaine:{debut:"AAAA-MM-JJ" (un lundi), repas:[{jour:"lundi"…"dimanche", recette:id|null}]}
+ *   semaine:{debut:"AAAA-MM-JJ" (un lundi), repas:[{id: jour, jour:"lundi"…"dimanche", recette:id|null ("Rien de prévu"), maj}]}
+ *   (id = le jour : la fusion se fait par id, donc un même jour changé par Paul et par Evan ne fait pas de doublon ;
+ *    s'il en reste un dans d'anciennes données, l'entrée la plus récente (maj) l'emporte)
  *   courses:[{id,item,qte,rayon,done,maj}]
  * Paul (Agent) prépare le menu et la liste chaque dimanche (routine « Mise à jour du Personnage ») ; Evan coche, ajoute, change un repas.
  * Les cases des ingrédients et des étapes d'une recette sont un confort de l'appareil (navigateur), jamais écrit dans le dépôt. */
@@ -39,10 +41,11 @@
   function armConfirm(btn, fn) { if (btn.dataset.arm) { delete btn.dataset.arm; fn(); return; } const was = btn.textContent; btn.dataset.arm = "1"; btn.textContent = "Confirmer ?"; setTimeout(() => { if (btn.dataset.arm) { delete btn.dataset.arm; btn.textContent = was; } }, 3000); }
 
   // ---------- semaine ----------
+  function repasDu(repas, j) { return repas.filter((r) => r && r.jour === j).sort((a, b) => String(b.maj || "").localeCompare(String(a.maj || "")))[0] || null; }
   function semaineJours() {
     const s = C().semaine || {}, debut = /^\d{4}-\d{2}-\d{2}$/.test(s.debut || "") ? s.debut : null;
     const repas = Array.isArray(s.repas) ? s.repas : [];
-    return JOURS.map((j, i) => ({ jour: j, date: debut ? addDays(debut, i) : null, recette: (repas.find((r) => r && r.jour === j) || {}).recette || null }));
+    return JOURS.map((j, i) => ({ jour: j, date: debut ? addDays(debut, i) : null, recette: (repasDu(repas, j) || {}).recette || null }));
   }
   const kpi = (r) => (r.kcal || r.prot ? '<span class="meta">' + [r.kcal ? esc(r.kcal) + " kcal" : "", r.prot ? esc(r.prot) + " g de protéines" : ""].filter(Boolean).join(" · ") + " (recette entière)</span>" : "");
   function rSemaine() {
@@ -58,16 +61,17 @@
       const rr = recette(j.recette);
       return '<div class="jour' + (j.date === t ? " auj" : "") + '"><div class="j"><b>' + esc(j.jour) + "</b>" + (j.date ? '<span class="meta">' + esc(fshort(j.date).replace(/^\S+\s/, "")) + "</span>" : "") + '</div><div class="r">' +
         (rr ? '<a href="#recette/' + esc(encodeURIComponent(rr.id)) + '">' + esc(rr.titre) + "</a>" : '<span class="empty">Rien de prévu</span>') +
-        '<label class="sr" for="sel-' + j.jour + '">Changer le repas du ' + j.jour + '</label><select id="sel-' + j.jour + '" data-jour="' + j.jour + '"><option value="">Changer…</option>' + recettes().map((x) => '<option value="' + esc(x.id) + '"' + (x.id === j.recette ? " selected" : "") + ">" + esc(x.titre) + "</option>").join("") + '<option value="-">Rien de prévu</option></select></div></div>';
+        (!recettes().length ? "" : '<label class="sr" for="sel-' + j.jour + '">Changer le repas du ' + j.jour + '</label><select id="sel-' + j.jour + '" data-jour="' + j.jour + '"><option value="">Changer…</option>' + recettes().map((x) => '<option value="' + esc(x.id) + '"' + (x.id === j.recette ? " selected" : "") + ">" + esc(x.titre) + "</option>").join("") + '<option value="-">Rien de prévu</option></select>') + "</div></div>";
     }).join("") + "</div>";
     $("#semaine").innerHTML = h;
     $$("#semaine select[data-jour]").forEach((sel) => sel.addEventListener("change", () => {
       const v = sel.value; if (!v) return; const jour = sel.dataset.jour;
+      if (!C().semaine || !recettes().length) { toast("Menu pas encore chargé : réessaie après la synchronisation"); return; }
       saveCuisine((c) => {
-        if (!c.semaine || typeof c.semaine !== "object") c.semaine = { debut: null, repas: [] };
-        if (!Array.isArray(c.semaine.repas)) c.semaine.repas = [];
-        const e = c.semaine.repas.find((x) => x && x.jour === jour); const rec = v === "-" ? null : v;
-        if (e) e.recette = rec; else c.semaine.repas.push({ jour, recette: rec });
+        if (!c.semaine || typeof c.semaine !== "object") return; // jamais de semaine créée à vide (garderait debut: null)
+        const old = Array.isArray(c.semaine.repas) ? c.semaine.repas : [], t = now(), rec = v === "-" ? null : v;
+        // une entrée par jour, avec id = jour (fusion par id) ; les autres jours gardent leur recette
+        c.semaine.repas = JOURS.map((j) => { const e = repasDu(old, j); return j === jour ? { id: j, jour: j, recette: rec, maj: t } : e ? Object.assign({}, e, { id: j }) : null; }).filter(Boolean);
       });
       toast("Repas du " + jour + " changé");
     }));
@@ -77,9 +81,9 @@
   function rRecettes() {
     const tags = [...new Set(recettes().flatMap((r) => (Array.isArray(r.tags) ? r.tags : [])))].sort();
     if (tagF && !tags.includes(tagF)) tagF = "";
-    const list = recettes().filter((r) => !tagF || (r.tags || []).includes(tagF));
+    const list = recettes().filter((r) => !tagF || (Array.isArray(r.tags) && r.tags.includes(tagF)));
     $("#recettes").innerHTML = (tags.length ? '<div class="chips"><button type="button" class="chip" data-tag="" aria-pressed="' + !tagF + '">Toutes</button>' + tags.map((t) => '<button type="button" class="chip" data-tag="' + esc(t) + '" aria-pressed="' + (t === tagF) + '">' + esc(t) + "</button>").join("") + "</div>" : "") +
-      (list.length ? list.map((r) => '<a class="card rec" href="#recette/' + esc(encodeURIComponent(r.id)) + '"><b>' + esc(r.titre) + "</b>" + kpi(r) + ((r.tags || []).length ? '<span class="tags">' + r.tags.map((t) => "<span>" + esc(t) + "</span>").join("") + "</span>" : "") + "</a>").join("") : '<p class="empty">Aucune recette pour l\'instant. Paul en ajoute chaque dimanche.</p>');
+      (list.length ? list.map((r) => '<a class="card rec" href="#recette/' + esc(encodeURIComponent(r.id)) + '"><b>' + esc(r.titre) + "</b>" + kpi(r) + (Array.isArray(r.tags) && r.tags.length ? '<span class="tags">' + r.tags.map((t) => "<span>" + esc(t) + "</span>").join("") + "</span>" : "") + "</a>").join("") : '<p class="empty">Aucune recette pour l\'instant. Paul en ajoute chaque dimanche.</p>');
     $$("#recettes [data-tag]").forEach((b) => b.addEventListener("click", () => { tagF = b.dataset.tag; local.set("cuisine-tag", tagF); rRecettes(); }));
   }
   function rRecette() {

@@ -46,6 +46,7 @@ async function until(fn, ms) { const t0 = Date.now(); while (Date.now() - t0 < (
     check(label + " · changer le repas du mercredi : écrit dans le dépôt", await until(() => (cui().semaine.repas.find((r) => r.jour === "mercredi") || {}).recette === "rc000002"));
     await page.selectOption("#sel-jeudi", "rc000001");
     check(label + " · jour absent de la liste : ajouté", await until(() => (cui().semaine.repas.find((r) => r.jour === "jeudi") || {}).recette === "rc000001"));
+    check(label + " · une entrée par jour, avec id = jour ; menu de Paul (debut) intact", (() => { const sm = cui().semaine, r = sm.repas; return sm.debut === "2026-11-30" && new Set(r.map((x) => x.jour)).size === r.length && r.every((x) => x.id === x.jour) && r.find((x) => x.jour === "lundi").recette === "rc000002"; })());
     check(label + " · le reste de perso est intact (style, xp, recettes)", (() => { const p = mock.json("perso.json"); return p.xp.total === 120 && p.style.pieces.length === 1 && p.cuisine.recettes.length === 3; })());
     // ----- recettes -----
     await page.evaluate(() => (location.hash = "recettes"));
@@ -92,6 +93,29 @@ async function until(fn, ms) { const t0 = Date.now(); while (Date.now() - t0 < (
     check(label + " · hors ligne : état « Hors ligne »", await until(async () => /Hors ligne/.test(await page.textContent("#sync-t"))));
     await ctx.setOffline(false); await page.evaluate(() => window.dispatchEvent(new Event("online")));
     check(label + " · retour du réseau : article envoyé", await until(() => cui().courses.some((c) => c.item === "Hors ligne (test)"), 15000));
+    await ctx.close();
+  }
+  { // premier lancement HORS LIGNE (perso pas encore lu) : rien ne doit écraser le menu, les recettes ni le reste de perso
+    const mock = new MockGitHub(DATA);
+    const ctx = await browser.newContext({ deviceScaleFactor: 1, serviceWorkers: "block", locale: "fr-FR", timezoneId: "Europe/Paris", viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+    await ctx.route("https://api.github.com/**", (r) => mock.handle(r));
+    const page = await ctx.newPage(); page.setDefaultTimeout(8000); page.on("pageerror", (e) => errors.push(e.message));
+    await page.goto(BASE + "#reglages");
+    await page.fill("#set-owner", DEFAULT_REPO.owner); await page.fill("#set-repo", DEFAULT_REPO.repo); await page.fill("#set-dir", DEFAULT_REPO.dir);
+    await page.fill("#set-token", TOKEN); await page.click("#set-form button[type=submit]");
+    await until(async () => (await page.textContent("#sync-t")) === "À jour");
+    mock.failNext = 100000; // GitHub injoignable : l'appli démarre sans avoir lu perso
+    await page.goto(BASE + "cuisine/#semaine");
+    check("GitHub injoignable, perso pas encore lu : aucun menu de choix proposé", await until(async () => (await page.locator("#semaine .jour").count()) === 7) && (await page.locator("#semaine select").count()) === 0);
+    await page.evaluate(() => (location.hash = "courses"));
+    await page.fill("#c-item", "Ajouté hors ligne"); await page.click("#c-form button[type=submit]");
+    mock.failNext = 0; await page.evaluate(() => window.dispatchEvent(new Event("online")));
+    check("retour du réseau : article ajouté, menu (debut), recettes et reste de perso intacts", await until(() => { const p = mock.json("perso.json"); return p.cuisine.courses.some((c) => c.item === "Ajouté hors ligne") && p.cuisine.semaine.debut === "2026-11-30" && p.cuisine.recettes.length === 3 && p.xp.total === 120 && p.style.pieces.length === 1; }, 15000));
+    // ancien doublon pour un même jour (données d'avant les id) : l'entrée la plus récente l'emporte
+    mock.external("perso.json", (d) => { d.cuisine.semaine.repas.push({ jour: "lundi", recette: "rc000001", maj: "2026-11-29T10:00:00Z" }); });
+    await page.evaluate(() => window.dispatchEvent(new Event("online")));
+    await page.evaluate(() => (location.hash = "semaine"));
+    check("doublon pour lundi : l'entrée la plus récente est affichée", await until(async () => /Poulet riz/.test(await page.textContent("#semaine .jour:first-of-type")), 10000));
     await ctx.close();
   }
   check("aucune erreur JavaScript", errors.length === 0, errors.slice(0, 3).join(" | "));
