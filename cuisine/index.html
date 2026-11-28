@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Alimentation</title>
+<meta name="description" content="Le menu de la semaine, les recettes et la liste de courses.">
+<meta name="theme-color" content="#FBF6EE">
+<meta name="color-scheme" content="light">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Alimentation">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="192x192" href="../icons/icon-192.png">
+<link rel="apple-touch-icon" href="../icons/apple-touch-icon.png">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div class="app">
+  <header class="top">
+    <span class="brandrow"><a class="brand" href="#semaine">Alimentation</a><a class="back" href="../">← Cockpit</a></span>
+    <a class="sync" href="#reglages" aria-label="Synchronisation et réglages"><span class="dot wait" id="sync-dot"></span><span id="sync-t">Démarrage…</span></a>
+  </header>
+  <nav class="tabs" aria-label="Navigation">
+    <a href="#semaine" data-v="semaine">Semaine</a>
+    <a href="#courses" data-v="courses">Courses</a>
+    <a href="#recettes" data-v="recettes">Recettes</a>
+    <a href="#reglages" data-v="reglages" aria-label="Réglages">⚙︎</a>
+  </nav>
+  <main id="main" tabindex="-1">
+    <section class="view" data-view="semaine"><div id="semaine"></div></section>
+    <section class="view" data-view="courses">
+      <div class="head"><h1>Courses</h1><span class="meta" id="c-count"></span></div>
+      <form class="card form" id="c-form">
+        <div class="row"><label class="grow">Article<input id="c-item" required maxlength="120" autocomplete="off" placeholder="Ex. : yaourts nature"></label><label>Quantité<input id="c-qte" maxlength="40" autocomplete="off" placeholder="Ex. : 8"></label></div>
+        <div class="row"><label class="grow">Rayon<select id="c-rayon"></select></label><button class="btn primary" type="submit">Ajouter</button></div>
+      </form>
+      <div id="c-list"></div>
+      <div class="row"><button class="btn ghost" type="button" id="c-cacher" aria-pressed="false">Cacher les articles pris</button><button class="btn ghost" type="button" id="c-vider" hidden>Retirer les articles pris</button></div>
+    </section>
+    <section class="view" data-view="recettes"><h1>Recettes</h1><div id="recettes"></div></section>
+    <section class="view" data-view="recette"><div id="recette"></div></section>
+    <section class="view" data-view="reglages">
+      <h1>Réglages</h1>
+      <div class="card">
+        <p>L'appli Alimentation utilise le même dépôt de données privé et le même jeton que le Cockpit de cet appareil. Elle ne modifie que la partie « cuisine » de tes données.</p>
+        <p class="st-line"><span class="dot wait" id="set-dot"></span><span id="set-status">…</span></p>
+        <p class="hint" id="set-repo"></p>
+        <div class="row"><button class="btn" type="button" id="set-import">Reprendre les réglages du Cockpit</button><button class="btn" type="button" id="set-sync">Synchroniser</button></div>
+        <p class="hint" id="set-msg" role="status"></p>
+        <p class="hint">Pas de Cockpit réglé sur cet appareil ? Ouvre le <a href="../#reglages">Cockpit</a>, règle le dépôt et le jeton, puis reviens.</p>
+      </div>
+      <p class="hint ver" id="ver"></p>
+    </section>
+  </main>
+</div>
+<div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+<script>self.STORE_CONFIG = { dbName: "cuisine-app", docs: ["perso"], readonly: [], importFrom: "cockpit-app", empty: { perso: {} } };</script>
+<script src="../merge.js"></script>
+<script src="../store.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
