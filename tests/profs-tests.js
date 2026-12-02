@@ -32,9 +32,15 @@ async function until(fn, ms) { const t0 = Date.now(); while (Date.now() - t0 < (
     const resync = () => page.evaluate(() => window.dispatchEvent(new Event("online")));
     const M = () => mock.json("academie.json").messages || [];
 
-    check(label + " · 13 personnes (Margaux, 11 profs, Samuel, sans Victor), toutes joignables", (await page.locator("#pf-list .pf").count()) === 13 && !/Victor/.test(await page.textContent("#pf-list")) && (await page.locator("#pf-list .pf.off").count()) === 0);
+    check(label + " · 11 personnes (Margaux, 9 profs, Samuel ; sans Victor, Patrick ni Julien), toutes joignables", (await page.locator("#pf-list .pf").count()) === 11 && !/Patrick|Julien/.test(await page.textContent("#pf-list")) && !/Victor/.test(await page.textContent("#pf-list")) && (await page.locator("#pf-list .pf.off").count()) === 0);
     check(label + " · pas de défilement horizontal · liste", await noH());
     await page.screenshot({ path: path.join(SHOTS, slug + "-1-profs.png"), fullPage: true });
+    // refonte (pilote) : un ancien message adressé à Patrick et sa réponse s'affichent dans le fil de Nour
+    mock.external("academie.json", (d) => { if (!Array.isArray(d.messages)) d.messages = []; d.messages.push({ id: "alias001", prof: "patrick", de: "evan", texte: "Question de géopolitique (test alias)", at: "2026-11-30T10:00:00Z", statut: "repondu", maj: "2026-11-30T10:00:00Z" }, { id: "alias002", prof: "patrick", de: "prof", texte: "Réponse de Nour via l'alias (test)", at: "2026-11-30T11:00:00Z", reponseA: "alias001", repondPar: "nour", maj: "2026-11-30T11:00:00Z" }); });
+    await resync();
+    await page.evaluate(() => (location.hash = "prof/nour"));
+    check(label + " · alias patrick → nour : l'ancien fil est dans la conversation de Nour, rôle « Philosophie et géopolitique »", await until(async () => { const t = await page.textContent("#pf-conv"); return /test alias/.test(t) && /via l'alias/.test(t) && /géopolitique/i.test(t); }, 12000));
+    await page.evaluate(() => (location.hash = "profs"));
     await page.click('#pf-list a[href="#prof/ingrid"]');
     check(label + " · conversation d'Ingrid ouverte (anglais)", await until(async () => /Ingrid/.test(await page.textContent("#pf-conv")) && /Anglais/.test(await page.textContent("#pf-conv"))));
     const n0 = mock.commits.length;

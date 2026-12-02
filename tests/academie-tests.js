@@ -51,7 +51,7 @@ const VIEWS = ["accueil", "profs", "matieres", "seances", "idees", "reglages"];
     await page.evaluate(() => (location.hash = "accueil"));
     check(label + " : lien « ← Cockpit » présent", (await page.getAttribute(".back", "href")) === "../");
     await page.evaluate(() => (location.hash = "matieres"));
-    check(label + " : 12 matières perso (sans l'IUT), toutes actives sauf le sport", (await page.locator(".mat").count()) === 12 && !/IUT/.test(await page.textContent("#mats")) && (await page.locator(".mat.off").count()) === 1);
+    check(label + " : 11 matières perso (sans l'IUT ni la musique), toutes actives sauf le sport", (await page.locator(".mat").count()) === 11 && !/IUT/.test(await page.textContent("#mats")) && (await page.locator(".mat.off").count()) === 1);
     await ctx.close();
   }
   { // écritures (ordinateur)

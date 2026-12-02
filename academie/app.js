@@ -17,7 +17,7 @@
  * L'IA n'est pas dans l'app : les profs travaillent dans le bureau de Margaux et écrivent ce document avec ldata. */
 (function () {
   "use strict";
-  const APP_VERSION = "0.6.0";
+  const APP_VERSION = "0.7.0";
   // Deux applis, un seul code : l'Académie (apprentissages perso) et l'IUT (école et alternance, sobre).
   // L'IUT charge ce fichier avec self.ACAD_MODE = "iut". Les données ne bougent pas : devoirs dans « academie », EDT et contacts dans « iut ».
   const IUT = self.ACAD_MODE === "iut";
@@ -46,13 +46,12 @@
     { id: "economie", nom: "Économie et finance", prof: "Bernard", couleur: "#C9A46C", maison: "Banque ancienne", ordre: 9 },
     { id: "geopolitique", nom: "Géopolitique", prof: "Patrick", couleur: "#6FB7C9", maison: "Maison au globe", ordre: 10 },
     { id: "methode", nom: "Méthode", prof: "Jules", couleur: "#A3ABBA", maison: "Dojo", ordre: 11 },
-    { id: "musique", nom: "Musique", prof: "Julien", couleur: "#C58FD6", maison: "Maison du musicien", ordre: 12 },
     { id: "sport", nom: "Sport", prof: "Karim et Sofia", couleur: "#8FD07A", maison: "Terrain", ordre: 13 },
   ];
   // Les personnes à qui Evan peut écrire (fiches complètes : Systeme/Professeurs.md du coffre). Portraits : initiales en attendant les images.
   const PERSONNES = [
     { id: "margaux", nom: "Margaux", role: "Directrice des apprentissages", accroche: "Elle orchestre tout : devoirs, séances, réunions de profs." },
-    { id: "nour", nom: "Nour", matiere: "philo", accroche: "Philosophie, douceur et méthode socratique ; elle part de ta vie concrète." },
+    { id: "nour", nom: "Nour", matiere: "philo", role: "Philosophie et géopolitique", accroche: "Philosophie et géopolitique : socratique et douce, tous les camps, des sources vérifiées." },
     { id: "victor", nom: "Victor", matiere: "iut", accroche: "Maths, physique, métrologie : rigoureux et passionné." },
     { id: "ingrid", nom: "Ingrid", matiere: "anglais", accroche: "Ancienne interprète : elle reformule en douceur et aime le débat." },
     { id: "yasmine", nom: "Yasmine", matiere: "darija", accroche: "Darija du quotidien, à l'oral d'abord, avec beaucoup d'humour." },
@@ -61,22 +60,24 @@
     { id: "nils", nom: "Nils", matiere: "ia", accroche: "IA et code, avec du recul et plusieurs points de vue." },
     { id: "lucien", nom: "Lucien", matiere: "eloquence", accroche: "Éloquence et écriture : il fait rejouer jusqu'à ce que ce soit juste." },
     { id: "bernard", nom: "Bernard", matiere: "economie", accroche: "Économie et finance, pour éviter les erreurs classiques." },
-    { id: "patrick", nom: "Patrick", matiere: "geopolitique", accroche: "Géopolitique : chaleureux, tous les camps, des sources vérifiées." },
     { id: "jules", nom: "Jules", matiere: "methode", accroche: "Méthode sur mesure : mémoire, concentration, répétition espacée." },
-    { id: "julien", nom: "Julien", matiere: "musique", accroche: "Musique : de PNL à Beethoven, guitare et piano." },
     { id: "samuel", nom: "Samuel", role: "Mentor", accroche: "Il t'aide à trouver le bon rythme. Il complète un vrai suivi, sans le remplacer." },
   ];
+  // Refonte du 01/12/2026 (pilote) : Patrick est repris par Nour (géopolitique), Julien est supprimé (la musique, c'est Alma).
+  // Leurs anciens messages restent visibles, dans le fil du prof qui les reprend : aucun message n'est réécrit.
+  const ALIAS = { patrick: "nour", julien: "margaux" };
+  const profId = (id) => ALIAS[id] || id;
   const IUT_IDS = ["margaux", "victor"];
   PERSONNES.splice(0, PERSONNES.length, ...PERSONNES.filter((pp) => (IUT ? IUT_IDS.includes(pp.id) : pp.id !== "victor")));
   const personne = (id) => PERSONNES.find((x) => x.id === id) || null;
-  const roleDe = (pp) => (pp.matiere ? mat(pp.matiere).nom.split(" · ")[0] : IUT && pp.id === "margaux" ? "Référente IUT et entreprise" : pp.role);
+  const roleDe = (pp) => (pp.role && pp.matiere ? pp.role : pp.matiere ? mat(pp.matiere).nom.split(" · ")[0] : IUT && pp.id === "margaux" ? "Référente IUT et entreprise" : pp.role);
   const couleurDe = (pp) => (pp.matiere ? col(mat(pp.matiere).couleur) : pp.id === "samuel" ? "#B9D3E6" : "#CFE5D6");
   // Pro et perso séparés : séances par matière ; idées et messages créés dans l'appli IUT portent app: "iut" (une réponse suit son message).
   const estIut = (x) => !!x && x.app === "iut";
   const pourMoi = (x) => (IUT ? estIut(x) : !estIut(x));
   const seancesIci = () => (A.seances || []).filter((x) => x && (IUT ? x.matiere === "iut" : x.matiere !== "iut"));
   function msgIci(m, all) { if (m.reponseA) { const o = all.find((y) => y.id === m.reponseA); if (o) return pourMoi(o); } return pourMoi(m); }
-  const msgs = (pid) => { const all = Array.isArray(A.messages) ? A.messages : []; return all.filter((m) => m && m.prof === pid && (pid !== "margaux" || msgIci(m, all))).sort((a, b) => (a.at || "").localeCompare(b.at || "")); };
+  const msgs = (pid) => { const all = Array.isArray(A.messages) ? A.messages : []; return all.filter((m) => m && profId(m.prof) === pid && (pid !== "margaux" || msgIci(m, all))).sort((a, b) => (a.at || "").localeCompare(b.at || "")); };
   // « vu » : confort propre à l'appareil (navigateur), jamais dans le dépôt
   const vuGet = (pid) => { try { return localStorage.getItem("acad-vu:" + pid) || ""; } catch (e) { return ""; } };
   const vuSet = (pid, iso) => { try { localStorage.setItem("acad-vu:" + pid, iso); } catch (e) { /* sans stockage, pas de pastille */ } };
