@@ -44,7 +44,7 @@
     { id: "ia", nom: "IA et code", prof: "Nils", couleur: "#9B8CE8", maison: "Atelier high-tech", ordre: 7 },
     { id: "eloquence", nom: "Éloquence et écriture", prof: "Lucien", couleur: "#D96C7F", maison: "Petit théâtre", ordre: 8 },
     { id: "economie", nom: "Économie et finance", prof: "Bernard", couleur: "#C9A46C", maison: "Banque ancienne", ordre: 9 },
-    { id: "geopolitique", nom: "Géopolitique", prof: "Patrick", couleur: "#6FB7C9", maison: "Maison au globe", ordre: 10 },
+    { id: "geopolitique", nom: "Géopolitique", prof: "Nour", couleur: "#6FB7C9", maison: "Maison au globe", ordre: 10 },
     { id: "methode", nom: "Méthode", prof: "Jules", couleur: "#A3ABBA", maison: "Dojo", ordre: 11 },
     { id: "sport", nom: "Sport", prof: "Karim et Sofia", couleur: "#8FD07A", maison: "Terrain", ordre: 13 },
   ];
@@ -67,6 +67,9 @@
   // Leurs anciens messages restent visibles, dans le fil du prof qui les reprend : aucun message n'est réécrit.
   const ALIAS = { patrick: "nour", julien: "margaux" };
   const profId = (id) => ALIAS[id] || id;
+  const ANCIENS = { patrick: "Patrick", julien: "Julien" };
+  // signature d'une réponse : le prof d'origine pour un ancien message, celui qui a répondu via l'alias sinon
+  const signe = (x, pp) => (x.prof !== pp.id && !x.repondPar && ANCIENS[x.prof] ? ANCIENS[x.prof] : pp.nom);
   const IUT_IDS = ["margaux", "victor"];
   PERSONNES.splice(0, PERSONNES.length, ...PERSONNES.filter((pp) => (IUT ? IUT_IDS.includes(pp.id) : pp.id !== "victor")));
   const personne = (id) => PERSONNES.find((x) => x.id === id) || null;
@@ -418,7 +421,7 @@
     const attente = m.filter((x) => x.de === "evan" && x.statut === "envoye").length;
     el.innerHTML = '<a class="back-l" href="#profs">← Profs</a>' +
       '<div class="card pf-head">' + avatarHtml(pp, true) + "<div><h1>" + esc(pp.nom) + '</h1><span class="meta">' + esc(roleDe(pp)) + "</span><p class=\"acc\">" + esc(pp.accroche) + "</p></div></div>" +
-      '<div class="card"><div class="thread" id="pf-thread">' + (m.length ? m.map((x) => '<div class="bulle ' + (x.de === "evan" ? "moi" : "lui") + '"><p class="pre">' + esc(x.texte) + '</p><span class="meta">' + (x.de === "evan" ? "Toi" : esc(pp.nom)) + " · " + esc(x.at ? new Date(x.at).toLocaleString("fr-FR", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "") + (x.de === "evan" && x.statut === "erreur" ? ' · non transmis <button class="btn sm" type="button" data-renvoi="' + esc(x.id) + '">Renvoyer</button>' : "") + "</span></div>").join("") : '<p class="empty">Pas encore de message. Pose une question, demande une explication, un exercice ou un avis.</p>') + "</div>" +
+      '<div class="card"><div class="thread" id="pf-thread">' + (m.length ? m.map((x) => '<div class="bulle ' + (x.de === "evan" ? "moi" : "lui") + '"><p class="pre">' + esc(x.texte) + '</p><span class="meta">' + (x.de === "evan" ? "Toi" : esc(signe(x, pp))) + " · " + esc(x.at ? new Date(x.at).toLocaleString("fr-FR", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "") + (x.de === "evan" && x.statut === "erreur" ? ' · non transmis <button class="btn sm" type="button" data-renvoi="' + esc(x.id) + '">Renvoyer</button>' : "") + "</span></div>").join("") : '<p class="empty">Pas encore de message. Pose une question, demande une explication, un exercice ou un avis.</p>') + "</div>" +
       (attente ? '<p class="hint" id="pf-attente">' + esc(pp.nom) + " répond au prochain passage de Margaux (une fois par heure). Tu peux fermer l'appli : la réponse arrivera ici.</p>" : "") +
       (pp.id === "samuel" ? '<p class="urgence" id="pf-urgence">En cas d\'urgence, n\'attends pas une réponse : appelle le <b>15</b> ou le <b>112</b>. En cas de détresse, le <b>3114</b> répond 24 h/24. Samuel complète un vrai suivi, il ne le remplace pas.</p>' : "") +
       '<p class="hint">Tes conversations sont gardées dans tes données privées (LEON-DATA), historique compris.</p>' +

@@ -36,10 +36,11 @@ async function until(fn, ms) { const t0 = Date.now(); while (Date.now() - t0 < (
     check(label + " · pas de défilement horizontal · liste", await noH());
     await page.screenshot({ path: path.join(SHOTS, slug + "-1-profs.png"), fullPage: true });
     // refonte (pilote) : un ancien message adressé à Patrick et sa réponse s'affichent dans le fil de Nour
-    mock.external("academie.json", (d) => { if (!Array.isArray(d.messages)) d.messages = []; d.messages.push({ id: "alias001", prof: "patrick", de: "evan", texte: "Question de géopolitique (test alias)", at: "2026-11-30T10:00:00Z", statut: "repondu", maj: "2026-11-30T10:00:00Z" }, { id: "alias002", prof: "patrick", de: "prof", texte: "Réponse de Nour via l'alias (test)", at: "2026-11-30T11:00:00Z", reponseA: "alias001", repondPar: "nour", maj: "2026-11-30T11:00:00Z" }); });
+    mock.external("academie.json", (d) => { if (!Array.isArray(d.messages)) d.messages = []; d.messages.push({ id: "alias001", prof: "patrick", de: "evan", texte: "Question de géopolitique (test alias)", at: "2026-11-30T10:00:00Z", statut: "repondu", maj: "2026-11-30T10:00:00Z" }, { id: "alias002", prof: "patrick", de: "prof", texte: "Réponse de Nour via l'alias (test)", at: "2026-11-30T11:00:00Z", reponseA: "alias001", repondPar: "nour", maj: "2026-11-30T11:00:00Z" }, { id: "alias003", prof: "patrick", de: "prof", texte: "Ancien message de Patrick (test)", at: "2026-11-28T10:00:00Z", maj: "2026-11-28T10:00:00Z" }); });
     await resync();
     await page.evaluate(() => (location.hash = "prof/nour"));
     check(label + " · alias patrick → nour : l'ancien fil est dans la conversation de Nour, rôle « Philosophie et géopolitique »", await until(async () => { const t = await page.textContent("#pf-conv"); return /test alias/.test(t) && /via l'alias/.test(t) && /géopolitique/i.test(t); }, 12000));
+    check(label + " · un ancien message de Patrick reste signé « Patrick », la réponse via l'alias est signée « Nour »", await page.evaluate(() => { const b = [...document.querySelectorAll("#pf-thread .bulle")]; const sig = (re) => (b.find((x) => re.test(x.textContent)) || {}).textContent || ""; return /Patrick/.test(sig(/Ancien message de Patrick/)) && /Nour/.test(sig(/via l'alias/)); }));
     await page.evaluate(() => (location.hash = "profs"));
     await page.click('#pf-list a[href="#prof/ingrid"]');
     check(label + " · conversation d'Ingrid ouverte (anglais)", await until(async () => /Ingrid/.test(await page.textContent("#pf-conv")) && /Anglais/.test(await page.textContent("#pf-conv"))));
