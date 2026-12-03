@@ -16,9 +16,9 @@
   // Une autre app du même site (ex. academie/) peut définir self.STORE_CONFIG avant de charger ce fichier :
   // {dbName, docs, readonly, empty, importFrom}. Sans STORE_CONFIG, c'est le Cockpit (comportement inchangé).
   const CFG = root.STORE_CONFIG || {};
-  const DOCS = CFG.docs || ["tasks", "habits", "goals", "mood", "inbox", "brief", "day", "planning", "equipe"];
-  const READONLY = new Set(CFG.readonly || ["brief"]); // brief : écrit seulement par les routines de Léon
-  const EMPTY = Object.assign({ tasks: { items: [] }, habits: { items: [], log: {} }, goals: { items: [] }, mood: { log: {} }, inbox: { items: [] }, brief: {}, day: {}, planning: {}, equipe: { tickets: [] } }, CFG.empty || {});
+  const DOCS = CFG.docs || ["tasks", "habits", "goals", "mood", "inbox", "brief", "day", "planning", "equipe", "perso", "iut"];
+  const READONLY = new Set(CFG.readonly || (CFG.docs ? ["brief"] : ["brief", "perso", "iut"])); // brief : écrit seulement par les routines de Léon ; perso et iut : le Cockpit les lit pour la frise du jour, leurs applis les écrivent
+  const EMPTY = Object.assign({ tasks: { items: [] }, habits: { items: [], log: {} }, goals: { items: [] }, mood: { log: {} }, inbox: { items: [] }, brief: {}, day: {}, planning: {}, equipe: { tickets: [] }, perso: {}, iut: {} }, CFG.empty || {});
   const DB_NAME = CFG.dbName || "cockpit-app";
   const DEFAULTS = { owner: "", repo: "", branch: "main", dir: "data" }; // aucun compte pré-rempli : l'utilisateur saisit son dépôt privé (ex. leon-data) dans Réglages
   const API = "https://api.github.com";

@@ -1,0 +1,94 @@
+/* Cockpit · thème « noir fumé, verre teinté » (Léon Design System, design/tokens.css), choix du 03/12/2026.
+   Chargé après styles.css : il redéfinit les variables de l'ancien thème et les quelques règles qui en sortent. */
+:root {
+  color-scheme: dark;
+  --paper: var(--ld-bg); --grid: transparent; --ink: var(--ld-ink); --ink-2: rgba(255, 255, 255, .06); --muted: var(--ld-ink-2); --line: var(--ld-line);
+  --blue: #8fb0ff; --blue-soft: #3b4a7a; --white: var(--ld-glass);
+  --sage: color-mix(in srgb, var(--ld-sport) 10%, var(--ld-glass)); --lilac: color-mix(in srgb, var(--ld-academie) 10%, var(--ld-glass)); --peach: color-mix(in srgb, var(--ld-cuisine) 9%, var(--ld-glass));
+  --good: var(--ld-ok); --bad: var(--ld-retard);
+  --f-display: var(--ld-font-display); --f-body: var(--ld-font); --f-mono: var(--ld-font);
+}
+html, body { background: var(--ld-bg); }
+body { background-image: none; color: var(--ld-ink); font-size: 15px; -webkit-font-smoothing: antialiased; }
+body::before { content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none; background: radial-gradient(55% 45% at 85% -5%, var(--ld-bg-glow), transparent 70%), radial-gradient(45% 40% at 0% 100%, var(--ld-bg-glow-2), transparent 70%); }
+:focus-visible { outline-color: var(--ld-attente); }
+.mono { font-variant-numeric: tabular-nums; }
+.eyebrow { text-transform: none; letter-spacing: 0; font-size: 12.5px; color: var(--ld-ink-3); }
+
+/* verre */
+.tile, .sync, .rail { -webkit-backdrop-filter: var(--ld-blur); backdrop-filter: var(--ld-blur); }
+.tile { border: 1px solid var(--ld-line); border-radius: var(--ld-r-panel); background: var(--ld-glass); box-shadow: var(--ld-edge); }
+.tile.ink { background: var(--ld-glass-strong); color: var(--ld-ink); box-shadow: var(--ld-edge); margin: 0; }
+.tile.sage .th .mono, .tile.lilac .th .mono, .tile.peach .th .mono { color: var(--ld-ink-2); }
+.rail { background: rgba(14, 14, 17, .6); border-right: 1px solid var(--ld-line); }
+.nav a:hover { background: rgba(255, 255, 255, .06); }
+.sync { border: 1px solid var(--ld-line); background: var(--ld-glass); box-shadow: var(--ld-edge-soft); }
+.dot.wait { background: var(--ld-attente); }
+
+/* champs et boutons : ce qui était « encre sur papier » devient verre creusé */
+.field, select.field, input.field, textarea.field { background: var(--ld-glass-sunk) !important; border-color: var(--ld-line-strong) !important; color: var(--ld-ink) !important; }
+.field::placeholder { color: var(--ld-ink-3) !important; }
+.btn { border-color: var(--ld-line-strong); background: var(--ld-glass-strong); color: var(--ld-ink); box-shadow: var(--ld-edge-soft); }
+.btn.primary { background: var(--ld-ink); color: var(--ld-on-ink); border-color: var(--ld-ink); }
+.btn.outline { border-color: var(--ld-line-strong); color: var(--ld-ink); }
+.fmeta, .ritual.ink .pick small, .ritual.ink .ev-row .tm, .ritual.ink .eyebrow, .agent.lead .am { color: var(--ld-ink-2); }
+.step.done .t, .focus .x, .focus .field::placeholder { color: var(--ld-ink-3); }
+.box.on::after { border-color: var(--ld-on-ink); }
+.tag.doing, .ritual .pick:has(input:checked), .tkt .ask { background: rgba(143, 176, 255, .12); }
+.ritual.ink .pick, .ritual.ink .lv { background: rgba(255, 255, 255, .05); border-color: var(--ld-line-strong); color: var(--ld-ink); }
+.empty, .hgrid .c.fut, .edt .work, .phchip { border-color: var(--ld-line-strong); }
+.x:hover { background: rgba(255, 159, 138, .1); }
+.qa-back { background: rgba(0, 0, 0, .55); }
+.obj .olist li { background: rgba(255, 255, 255, .05); border-color: var(--ld-line); }
+.tile, .tile *, .obj .olist li { border-color: var(--ld-line); }
+.btn, .field, .check, .hab .sq, .box, .lv { border-color: var(--ld-line-strong); }
+
+/* ---------- la frise du jour (variante A) ---------- */
+.planj { gap: 6px; }
+.planj .sub { color: var(--ld-ink-2); font-size: 14px; margin: 0; }
+.frise { position: relative; margin-top: 34px; }
+.frise .rail2 { position: absolute; left: 0; right: 0; top: 0; bottom: 26px; background: repeating-linear-gradient(90deg, transparent 0 calc(var(--h) - 1px), var(--ld-line) calc(var(--h) - 1px) var(--h)); }
+.frise .hours { position: absolute; left: 0; right: 0; bottom: 0; height: 18px; }
+.frise .hours span { position: absolute; transform: translateX(-50%); font-size: var(--ld-t-xs); color: var(--ld-ink-3); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.fblk { position: absolute; top: 12px; height: 70px; border-radius: var(--ld-r-card); padding: 8px 12px; overflow: hidden; background: color-mix(in srgb, var(--c) 16%, rgba(28, 28, 32, .7)); border: 1px solid color-mix(in srgb, var(--c) 55%, transparent) !important; color: var(--ld-ink); text-align: left; font: inherit; text-decoration: none; display: block; }
+.fblk .hh { display: block; font-size: var(--ld-t-xs); color: var(--c); font-weight: 600; font-variant-numeric: tabular-nums; }
+.fblk .tt { display: block; font-weight: 650; font-size: 14.5px; line-height: 1.2; overflow-wrap: anywhere; }
+.fblk.court { padding: 0; } .fblk.court .hh, .fblk.court .tt { display: none; }
+.fblk.prop { border-style: dashed !important; background: rgba(255, 201, 124, .12); }
+.fblk.libre { background: transparent; border-style: dotted !important; color: var(--ld-ink-2); }
+.fblk.passe { opacity: .45; }
+.ftag { position: absolute; display: flex; gap: 6px; align-items: baseline; white-space: nowrap; font-size: 13.5px; padding: 2px 0 0 8px; border-left: 2px solid var(--c) !important; }
+.ftag b { font-weight: 650; } .ftag i { font-style: normal; color: var(--ld-ink-2); font-size: var(--ld-t-xs); font-variant-numeric: tabular-nums; }
+.fnow { position: absolute; top: -6px; bottom: 20px; width: 2px; background: var(--ld-ink); border-radius: 2px; box-shadow: 0 0 0 3px rgba(255, 255, 255, .12); z-index: 2; pointer-events: none; }
+.fnow::before { content: ""; position: absolute; top: -4px; left: -4px; width: 10px; height: 10px; border-radius: 50%; background: var(--ld-ink); }
+.fnow span { position: absolute; top: -26px; left: 8px; font-size: var(--ld-t-xs); font-weight: 700; white-space: nowrap; }
+.flegend { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 10px; font-size: 13.5px; color: var(--ld-ink-2); }
+.flegend span { display: inline-flex; align-items: center; gap: 6px; }
+.flegend i, .fband i { width: 8px; height: 8px; border-radius: 50%; background: var(--c); display: inline-block; }
+.fband { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; font-size: 13.5px; color: var(--ld-ink-2); padding: 10px 14px; border-radius: var(--ld-r-card); background: var(--ld-glass-sunk); border: 1px solid var(--ld-line) !important; }
+.fband .warn { color: var(--ld-attente); } .fband a { color: var(--ld-ink); }
+.fprop { border: 1px dashed var(--ld-attente) !important; background: rgba(255, 201, 124, .08); border-radius: var(--ld-r-card); padding: 14px 16px; display: grid; gap: 10px; }
+.fprop .who { color: var(--ld-attente); font-size: 14px; font-weight: 600; }
+.fprop .row { display: flex; gap: 8px; flex-wrap: wrap; }
+.fprop .btn { min-height: 44px; }
+.btn.ok { background: var(--ld-attente); color: #2b1d0d; border-color: var(--ld-attente); }
+@media (max-width: 700px) {
+  .frise { margin-top: 8px; height: auto !important; }
+  .frise .rail2, .frise .hours, .fnow, .ftag { display: none; }
+  .fblk { position: relative; inset: auto !important; width: 100% !important; height: auto; min-height: 52px; margin-top: 8px; }
+  .fblk.court { padding: 8px 12px; } .fblk.court .hh, .fblk.court .tt { display: block; }
+}
+
+/* objectif du jour : verre teinté de la couleur du type, plus d'aplat vif */
+.obj { --c: var(--ld-perso); }
+.obj.t-repos { --c: var(--ld-alternance); } .obj.t-sport { --c: var(--ld-sport); } .obj.t-philo { --c: var(--ld-academie); } .obj.t-projet { --c: var(--ld-perso); }
+.obj.t-repos, .obj.t-sport, .obj.t-philo, .obj.t-projet { background: color-mix(in srgb, var(--c) 11%, var(--ld-glass)); color: var(--ld-ink); }
+.obj .eyebrow { color: var(--c); opacity: 1; }
+.obj .big { text-transform: none; font-weight: 700; font-size: clamp(44px, 6vw, 72px); letter-spacing: -.035em; line-height: 1; }
+.obj .big .pt, .obj.t-sport .big .pt { color: var(--c); }
+.obj .why { border-width: 1px; border-color: var(--ld-line-strong); color: var(--ld-ink-2); }
+.obj .ghost { color: var(--c); opacity: .12; }
+.obj .types button { min-height: 44px; padding: 0 16px; border-width: 1px; border-color: var(--ld-line-strong); }
+.obj .types button[aria-pressed="true"], .obj.t-sport .types button[aria-pressed="true"] { background: var(--ld-ink); border-color: var(--ld-ink); color: var(--ld-on-ink); }
+.bigdate { font-weight: 700; letter-spacing: -.035em; }
+.datet .greet b { font-weight: 650; }

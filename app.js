@@ -40,7 +40,7 @@
   }
 
   // ---------- state ----------
-  const state = { tasks: [], habits: [], habitLog: {}, goals: [], mood: {}, inbox: [], brief: null, day: null, planning: {}, equipe: { tickets: [] } };
+  const state = { tasks: [], habits: [], habitLog: {}, goals: [], mood: {}, inbox: [], brief: null, day: null, planning: {}, equipe: { tickets: [] }, perso: {}, iut: {} };
   const Store = window.CockpitStore;
   const DOCS = Store.DOCS;
   const clone = (v) => JSON.parse(JSON.stringify(v));
@@ -55,6 +55,7 @@
     if (n === "day") return state.day || {};
     if (n === "planning") return state.planning || {};
     if (n === "equipe") return state.equipe || { tickets: [] };
+    if (n === "perso" || n === "iut") return raw[n] || {}; // lus seulement : le Cockpit ne les écrit jamais
     return Object.assign(base, { items: state.inbox.slice(-300) });
   }
   function applyDoc(n, d) {
@@ -67,6 +68,7 @@
     else if (n === "brief") state.brief = d && (d.matin || d.soir) ? clone(d) : null;
     else if (n === "day") state.day = d && d.date ? clone(d) : null;
     else if (n === "planning") state.planning = clone(d || {});
+    else if (n === "perso" || n === "iut") state[n] = clone(d || {});
     else if (n === "equipe") { state.equipe = clone(d || {}); if (!Array.isArray(state.equipe.tickets)) state.equipe.tickets = []; }
   }
 
@@ -162,7 +164,7 @@
   }
 
   function render() {
-    renderRitual(); renderObjectif(); renderToday(); renderTasks(); renderWeek(); renderEdt(); renderProjects(); renderNotes(); renderEquipe(); renderGoalSelect(); if (view === "reglages") renderSettings();
+    renderRitual(); renderObjectif(); renderToday(); renderPlanj(); renderTasks(); renderWeek(); renderEdt(); renderProjects(); renderNotes(); renderEquipe(); renderGoalSelect(); if (view === "reglages") renderSettings();
   }
 
   // ---------- Aujourd'hui ----------
@@ -214,6 +216,99 @@
     if (!state.goals.length) pm.append(h("div", { class: "empty", text: "Aucun projet." }));
 
   }
+  // ---------- Frise du jour (accueil, Léon Design System) ----------
+  // Sources : horaire habituel de travail, document iut (emploi du temps), programme de 10 semaines, menu de la semaine (perso.cuisine).
+  // Le créneau « proposé par Léon » est calculé ici, dans l'appli : la tâche haute la plus urgente dans le premier trou libre.
+  const mn = (s) => { const [a, b] = String(s).split(":").map(Number); return a * 60 + (b || 0); };
+  const hmOf = (m) => String(Math.floor(m / 60)).padStart(2, "0") + ":" + String(m % 60).padStart(2, "0");
+  const frH = (m) => Math.floor(m / 60) + " h " + String(m % 60).padStart(2, "0");
+  const durL = (m) => (m >= 60 ? Math.floor(m / 60) + " h" + (m % 60 ? " " + String(m % 60).padStart(2, "0") : "") : m + " min");
+  const C_ = { travail: "var(--ld-alternance)", iut: "var(--ld-iut)", sport: "var(--ld-sport)", philo: "var(--ld-academie)", repas: "var(--ld-cuisine)", prop: "var(--ld-attente)", libre: "var(--ld-ink-3)" };
+  const LSK = "cockpit-creneaux";
+  function creneaux() { const tk = keyOf(today()); let o = null; try { o = JSON.parse(localStorage.getItem(LSK) || "null"); } catch (e) { o = null; } return o && o.date === tk ? o : { date: tk, refus: [], ok: {}, decale: 0 }; }
+  function setCreneaux(o) { try { localStorage.setItem(LSK, JSON.stringify(o)); } catch (e) { /* stockage indisponible : la proposition revient au prochain affichage */ } }
+  function repasDuJour(d) {
+    const c = (state.perso || {}).cuisine || {}, s = c.semaine || {};
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(s.debut || "")) return null;
+    const off = daysBetween(parseKey(s.debut), d); if (off < 0 || off > 6) return null;
+    const j = JOURS_LONG[d.getDay()];
+    const r = (Array.isArray(s.repas) ? s.repas : []).filter((x) => x && x.jour === j).sort((a, b) => String(b.maj || "").localeCompare(String(a.maj || "")))[0];
+    const rec = r && (c.recettes || []).find((x) => x && x.id === r.recette);
+    return rec ? rec.titre : null;
+  }
+  function iutDuJour(tk) {
+    const ed = ((state.iut || {}).edt) || {};
+    return (Array.isArray(ed.events) ? ed.events : []).filter((e) => e && e.debut && !e.jour && !e.annule).map((e) => {
+      const a = new Date(e.debut), b = new Date(e.fin || e.debut);
+      return { k: keyOf(a), d: a.getHours() * 60 + a.getMinutes(), f: b.getHours() * 60 + b.getMinutes(), t: e.titre || "Cours", src: "IUT" + (e.lieu ? " · " + e.lieu : ""), c: C_.iut, href: "iut/" };
+    }).filter((e) => e.k === tk && e.f > e.d);
+  }
+  function blocsDuJour(d) {
+    const tk = keyOf(d), dow = d.getDay(), out = [], cours = iutDuJour(tk);
+    out.push(...cours);
+    if (!cours.length && dow >= 1 && dow <= 5) out.push({ d: mn("08:00"), f: mn("17:30"), t: "Travail", src: "Horaire habituel", c: C_.travail, fixe: true });
+    (planBlocks(d) || []).forEach((b) => { if (!b.time || b.type === "projet") return; const s0 = mn(b.time); out.push({ d: s0, f: s0 + (b.dur || 60), t: b.label + (b.type === "philo" && b.sub ? " · " + b.sub : ""), src: b.type === "sport" ? "Sport · programme" : "Académie · philo", c: b.type === "sport" ? C_.sport : C_.philo, href: b.type === "sport" ? "sport/" : "academie/" }); });
+    const rep = repasDuJour(d);
+    if (rep) { let s0 = mn("20:00"); const busy = (m) => out.some((b) => b.d <= m && b.f > m); while (busy(s0) && s0 < mn("21:30")) s0 += 30; out.push({ d: s0, f: s0 + 30, t: rep, src: "Repas · menu de la semaine", c: C_.repas, href: "cuisine/" }); }
+    return out.sort((a, b) => a.d - b.d);
+  }
+  function troues(blocs, from) { const res = []; let cur = Math.max(from, mn("07:00")); for (const b of blocs) { if (b.d - cur >= 20) res.push({ d: cur, f: b.d }); cur = Math.max(cur, b.f); } if (mn("23:30") - cur >= 20) res.push({ d: cur, f: mn("23:30") }); return res; }
+  function proposition(blocs, nowM) {
+    const cr = creneaux(), tk = keyOf(today()), lim = keyOf(addDays(today(), 3));
+    const cand = openSorted().filter((t) => t.prio === "haute" && !cr.refus.includes(t.id) && !cr.ok[t.id] && (isTodayish(t) || (t.due && t.due <= lim)));
+    const t = cand[0]; if (!t) return null;
+    const dur = Math.max(10, Math.min(120, Number(t.duree) || 15));
+    const gaps = troues(blocs, nowM).filter((g) => g.f - g.d >= dur + 5);
+    const g = gaps[cr.decale % Math.max(1, gaps.length)]; if (!g) return null;
+    const s0 = g.f - g.d >= dur + 20 ? g.d + 10 : g.d;
+    return { t, d: s0, f: s0 + dur, gap: g, tk };
+  }
+  const courtTitre = (s) => String(s || "").replace(/\s*:\s*$/, "").replace(/\s+à\s+la\s+.*$/, "").replace(/\s*\(.*$/, "");
+  function renderPlanj() {
+    const el = $("planj"); if (!el) return;
+    const d0 = today(), tk = keyOf(d0), nw = new Date(), NOW = nw.getHours() * 60 + nw.getMinutes();
+    const blocs = blocsDuJour(d0), cr = creneaux();
+    Object.keys(cr.ok).forEach((id) => { const t = state.tasks.find((x) => x.id === id && !x.done); if (t) blocs.push({ d: cr.ok[id].d, f: cr.ok[id].f, t: courtTitre(t.title), src: "Prévu avec Léon", c: C_.prop }); });
+    blocs.sort((a, b) => a.d - b.d);
+    const P = proposition(blocs, NOW);
+    const enCours = blocs.find((b) => b.d <= NOW && b.f > NOW), ens = blocs.find((b) => b.d > NOW);
+    const ed = ((state.iut || {}).edt) || {};
+    const band = h("div", { class: "fband", role: "status" }, h("i", { style: "--c:" + C_.iut }),
+      ed.url ? h("span", { text: "Emploi du temps IUT relié" + (ed.erreur ? " · dernière lecture en erreur" : "") }) : h("span", {}, h("span", { class: "warn", text: "Emploi du temps IUT pas encore relié" }), " · ", h("a", { href: "iut/", text: "le relier dans l'appli IUT" })));
+    const S = Math.max(7, Math.min(Math.floor(NOW / 60) - 1, 14)) * 60, E = 24 * 60, W = E - S, x = (m) => ((Math.max(S, Math.min(E, m)) - S) / W) * 100;
+    const fr = h("div", { class: "frise", style: "--h:" + (100 / (W / 60)) + "%" }, h("div", { class: "rail2" }));
+    const lanes = []; let maxLane = 0;
+    const items = blocs.map((b) => [b, b.fixe ? "fixe" : ""]);
+    troues(blocs, Math.max(NOW, S)).filter((g) => g.f - g.d >= 40).forEach((g) => items.push([{ d: g.d, f: g.f, t: "Libre · " + durL(g.f - g.d), src: "Garder libre ?", c: C_.libre }, "libre"]));
+    if (P) items.push([{ d: P.d, f: P.f, t: "Proposé : " + courtTitre(P.t.title), src: "Léon propose", c: C_.prop }, "prop"]);
+    items.sort((a, b) => a[0].d - b[0].d).forEach(([b, cls]) => {
+      if (b.f <= S) return;
+      const L = x(b.d), Wd = x(b.f) - L, court = b.f - Math.max(b.d, S) < 90, lab = hmOf(b.d) + "–" + hmOf(b.f) + " " + b.t + (b.src ? ", " + b.src : "");
+      const attrs = { class: "fblk " + cls + (court ? " court" : "") + (b.f <= NOW ? " passe" : ""), style: "left:" + L + "%;width:calc(" + Wd + "% - 3px);--c:" + b.c, "aria-label": lab, title: lab };
+      const kids = [h("span", { class: "hh", text: hmOf(b.d) + "–" + hmOf(b.f) }), h("span", { class: "tt", text: b.t })];
+      fr.append(b.href ? h("a", Object.assign({ href: b.href }, attrs), ...kids) : h("div", Object.assign({ role: "listitem" }, attrs), ...kids));
+      if (court) { const w = (5 + b.t.length) * 0.75 + 3; let ln = lanes.findIndex((e) => e <= L); if (ln < 0) { ln = lanes.length; lanes.push(0); } lanes[ln] = L + w; maxLane = Math.max(maxLane, ln + 1); fr.append(h("div", { class: "ftag", "aria-hidden": "true", style: "left:" + L + "%;top:" + (94 + ln * 30) + "px;--c:" + b.c }, h("i", { text: hmOf(b.d) }), h("b", { text: b.t }))); }
+    });
+    fr.style.height = (110 + maxLane * 30 + 26) + "px";
+    if (NOW >= S && NOW <= E) fr.append(h("div", { class: "fnow", style: "left:" + x(NOW) + "%" }, h("span", { text: frH(NOW) })));
+    const hours = h("div", { class: "hours", "aria-hidden": "true" }); for (let hh = S / 60; hh < 24; hh++) hours.append(h("span", { style: "left:" + x(hh * 60) + "%", text: hh + " h" })); fr.append(hours);
+    const used = new Set(blocs.map((b) => b.c)); if (P) used.add(C_.prop);
+    const legend = h("div", { class: "flegend" }, ...[[C_.travail, "Travail"], [C_.iut, "IUT"], [C_.sport, "Sport"], [C_.repas, "Repas"], [C_.philo, "Académie"], [C_.prop, "Proposé par Léon"]].filter(([c]) => used.has(c)).map(([c, l]) => h("span", {}, h("i", { style: "--c:" + c }), l)));
+    const sub = (enCours ? "En cours : " + enCours.t + " jusqu'à " + frH(enCours.f) : "") + (ens ? (enCours ? " · ensuite " : "Ensuite : ") + ens.t + " à " + frH(ens.d) : enCours ? "" : "Plus rien de prévu aujourd'hui");
+    const kids = [h("div", { class: "th" }, h("h2", { id: "h-planj", text: "Planning" })), h("p", { class: "sub", text: sub }), band];
+    if (P) {
+      const t = P.t;
+      kids.push(h("div", { class: "fprop" }, h("span", { class: "who", text: "Léon propose · en attente de ta décision" }),
+        h("div", {}, h("b", { text: courtTitre(t.title) }), h("p", { class: "sub", text: hmOf(P.d) + "–" + hmOf(P.f) + " · " + durL(P.f - P.d) + " · dans ton temps libre de " + durL(P.gap.f - P.gap.d) })),
+        h("div", { class: "row" },
+          h("button", { class: "btn ok", type: "button", text: "Accepter", onclick: () => { const o = creneaux(); o.ok[t.id] = { d: P.d, f: P.f }; o.decale = 0; setCreneaux(o); if (!isTodayish(t)) setWhen(t, "today"); else render(); toast("Ajouté à ta journée à " + frH(P.d) + "."); } }),
+          h("button", { class: "btn", type: "button", text: "Décaler", onclick: () => { const o = creneaux(); o.decale = (o.decale || 0) + 1; setCreneaux(o); render(); } }),
+          h("button", { class: "btn", type: "button", text: "Refuser", onclick: () => { const o = creneaux(); o.refus.push(t.id); o.decale = 0; setCreneaux(o); render(); } }))));
+    }
+    kids.push(fr, legend);
+    el.replaceChildren(...kids);
+  }
+
   function isoWeek(d) { const x = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate())); const day = x.getUTCDay() || 7; x.setUTCDate(x.getUTCDate() + 4 - day); const y0 = new Date(Date.UTC(x.getUTCFullYear(), 0, 1)); return Math.ceil(((x - y0) / 864e5 + 1) / 7); }
 
   function renderFocus() {
@@ -988,7 +1083,7 @@
   }
 
   // ---------- Réglages : jeton GitHub et état de la synchro ----------
-  const APP_VERSION = "1.0.8";
+  const APP_VERSION = "1.1.0";
   const fmtFull = (v) => { if (!v) return "jamais"; const d = new Date(v); return isNaN(d) ? v : d.toLocaleString("fr-FR", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }); };
   function renderSettings() {
     const st = Store.status(), cfg = Store.getSettings();

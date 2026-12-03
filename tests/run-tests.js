@@ -87,6 +87,47 @@ const VIEWS = ["aujourdhui", "taches", "projets", "notes", "semaine", "equipe", 
     await ctx.close();
   }
 
+  // ---------- 1 bis. Frise du jour (accueil) : programme, repas, IUT, proposition de Léon ----------
+  for (const [label, opts, avecCours] of [["frise · ordinateur 1280 px", { viewport: { width: 1280, height: 800 } }, false], ["frise · téléphone 390 px", { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }, false], ["frise · jour de cours", { viewport: { width: 1280, height: 800 } }, true]]) {
+    const mock = new MockGitHub(DATA);
+    if (avecCours) mock.external("iut.json", (d) => { d.edt = { url: "https://exemple.invalid/edt.ics", events: [{ debut: "2026-12-01T07:00:00.000Z", fin: "2026-12-01T09:00:00.000Z", titre: "TD fictif", lieu: "Salle 1" }] }; });
+    const { ctx, page } = await setup(opts, mock);
+    await page.clock.setFixedTime(new Date(avecCours ? "2026-12-01T09:00:00+01:00" : "2026-12-01T14:20:00+01:00")); // mardi : muscu 18 h 45 au programme (le matin pour voir le cours)
+    await page.goto(BASE);
+    await connectToken(page);
+    await page.goto(BASE + "#aujourdhui");
+    const ok = await until(async () => (await page.locator("#planj .fblk").count()) > 0, 8000);
+    check(label + " : la frise s'affiche", ok);
+    const txt = await page.locator("#planj").innerText();
+    check(label + " : séance de muscu du programme", /Muscu/.test(txt));
+    const recette = (mock.json("perso.json").cuisine.recettes || []).find((r) => r.id === "rc000001");
+    if (recette) check(label + " : repas du jour tiré du menu", txt.includes(recette.titre), recette.titre);
+    if (avecCours) {
+      check(label + " : cours IUT affiché, pas d'horaire de travail", /TD fictif/.test(txt) && !/Travail/.test(txt));
+      check(label + " : bandeau « emploi du temps relié »", /Emploi du temps IUT relié/.test(txt));
+    } else {
+      check(label + " : horaire de travail et bandeau « pas encore relié »", /Travail/.test(txt) && /pas encore relié/.test(txt));
+    }
+    check(label + " : Léon propose un créneau à la tâche haute", /Léon propose/.test(txt) && /Préparer la démo/.test(txt));
+    check(label + " : pas de défilement horizontal", await noHScroll(page));
+    const petites = await page.evaluate(() => [...document.querySelectorAll("#planj button, #planj .fprop a")].filter((e) => { const r = e.getBoundingClientRect(); return r.width && r.height < 44; }).length);
+    check(label + " : boutons d'au moins 44 px", petites === 0, petites + " trop petits");
+    await page.screenshot({ path: path.join(SHOTS, "frise-" + label.replace(/\W+/g, "-") + ".png"), fullPage: true });
+    if (!avecCours && opts.viewport.width > 800) {
+      await page.click("#planj .fprop button:has-text('Décaler')");
+      check(label + " : « Décaler » propose un autre créneau", await until(async () => /Léon propose/.test(await page.locator("#planj").innerText())));
+      await page.click("#planj .fprop button:has-text('Accepter')");
+      check(label + " : accepté, le créneau entre dans la journée", await until(async () => !(await page.isVisible("#planj .fprop")) && /Préparer la démo/.test(await page.locator("#planj .frise").innerText())));
+      await page.reload(); await until(async () => (await page.locator("#planj .fblk").count()) > 0);
+      check(label + " : le créneau accepté reste après rechargement", /Préparer la démo/.test(await page.locator("#planj .frise").innerText()));
+      await page.evaluate(() => window.CockpitStore.flushNow && window.CockpitStore.flushNow());
+      await page.waitForTimeout(400);
+    }
+    const ecrits = mock.requests.filter((r) => r.method === "PUT" && /\/(perso|iut)\.json$/.test(r.path)).length;
+    check(label + " : le Cockpit n'écrit jamais perso ni iut", ecrits === 0, ecrits + " écritures");
+    await ctx.close();
+  }
+
   // ---------- 2. Cocher, ajouter, hors ligne, conflit, ticket (ordinateur) ----------
   {
     const mock = new MockGitHub(DATA);
@@ -181,7 +222,7 @@ const VIEWS = ["aujourdhui", "taches", "projets", "notes", "semaine", "equipe", 
     await page.reload();
     const shown = await until(async () => (await page.locator("#hab-today .hab").count()) > 0, 5000, "ouverture hors ligne");
     check("hors ligne : l'app s'ouvre et affiche les données locales", shown);
-    check("hors ligne : polices chargées depuis le cache", await page.evaluate(async () => { await document.fonts.ready; return document.fonts.check("700 18px 'Bricolage Grotesque'"); }));
+    check("hors ligne : thème noir fumé chargé depuis le cache", await page.evaluate(() => getComputedStyle(document.body).backgroundColor === "rgb(7, 7, 8)" && getComputedStyle(document.documentElement).getPropertyValue("--ld-glass").trim() !== ""));
     await page.click("#hab-today .hab >> nth=1");
     await page.screenshot({ path: path.join(SHOTS, "tel-hors-ligne.png") });
     await ctx.setOffline(false);
