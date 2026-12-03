@@ -1,0 +1,226 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Cockpit · Aujourd'hui (prototype)</title>
+<link rel="stylesheet" href="tokens.css">
+<style>
+/* Prototype de l'accueil (Léon Design System v0.1). Deux variantes : ?v=a (la frise) et ?v=b (maintenant).
+   Les données viennent de window.DATA si elle existe, sinon d'un exemple fictif marqué comme tel. */
+* { box-sizing: border-box; min-width: 0; }
+html, body { margin: 0; }
+body { background: radial-gradient(60% 50% at 90% -5%, var(--ld-bg-glow), transparent 70%), radial-gradient(40% 35% at -5% 105%, #2f2420, transparent 70%), var(--ld-bg); background-attachment: fixed; color: var(--ld-ink); font: var(--ld-t-m)/1.45 var(--ld-font); -webkit-font-smoothing: antialiased; min-height: 100vh; }
+.page { max-width: 1240px; margin: 0 auto; padding: calc(var(--ld-6) + env(safe-area-inset-top)) max(var(--ld-4), env(safe-area-inset-right)) calc(var(--ld-10) + env(safe-area-inset-bottom)) max(var(--ld-4), env(safe-area-inset-left)); display: grid; gap: var(--ld-4); }
+.glass { background: var(--ld-glass); -webkit-backdrop-filter: var(--ld-blur); backdrop-filter: var(--ld-blur); border: 1px solid var(--ld-line); border-radius: var(--ld-r-panel); padding: var(--ld-5); }
+h1 { font: 700 var(--ld-t-xxl)/1.02 var(--ld-font-display); letter-spacing: -.035em; margin: 0; }
+h2 { font: 650 var(--ld-t-l)/1.2 var(--ld-font-display); letter-spacing: -.015em; margin: 0; }
+p { margin: 0; }
+.meta { color: var(--ld-ink-2); font-size: var(--ld-t-s); }
+.top { display: flex; align-items: flex-end; justify-content: space-between; gap: var(--ld-4); flex-wrap: wrap; }
+.frise-head { display: grid; gap: 2px; }
+.top .date { color: var(--ld-ink-2); margin-top: var(--ld-2); }
+.actions { display: flex; gap: var(--ld-2); }
+.btn { min-height: var(--ld-touch); padding: 0 var(--ld-4); border-radius: var(--ld-r-control); border: 1px solid var(--ld-line-strong); background: var(--ld-glass-strong); color: var(--ld-ink); font: 600 15px var(--ld-font); cursor: pointer; display: inline-flex; align-items: center; gap: var(--ld-2); text-decoration: none; transition: transform .15s var(--ld-ease), background .15s; }
+.btn:hover { background: rgba(90, 72, 66, .9); }
+.btn:active { transform: scale(.97); }
+.btn.primary { background: var(--ld-ink); color: #241c19; border-color: var(--ld-ink); }
+.btn.ok { background: var(--ld-attente); color: #2b1d0d; border-color: var(--ld-attente); }
+.btn.ghost { background: transparent; }
+.btn:focus-visible, a:focus-visible { outline: 2px solid var(--ld-attente); outline-offset: 3px; }
+.dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; flex: none; background: var(--c, var(--ld-ink-3)); }
+
+/* bandeau d'état (imprévus, sources) : une seule ligne au repos */
+.band { display: flex; align-items: center; gap: var(--ld-3); padding: var(--ld-3) var(--ld-4); border-radius: var(--ld-r-card); border: 1px solid var(--ld-line); background: rgba(46, 36, 33, .6); font-size: var(--ld-t-s); color: var(--ld-ink-2); flex-wrap: wrap; }
+.band b { color: var(--ld-ink); font-weight: 600; }
+.band .warn { color: var(--ld-attente); }
+
+/* ---------- Variante A : la frise ---------- */
+.grid-a { display: grid; gap: var(--ld-4); grid-template-columns: minmax(0, 1fr) 360px; align-items: start; }
+.frise { position: relative; height: 232px; margin-top: 40px; }
+.frise .hours { position: absolute; inset: auto 0 0 0; height: 18px; }
+.frise .hours span { position: absolute; white-space: nowrap; transform: translateX(-50%); font-size: var(--ld-t-xs); color: var(--ld-ink-3); font-variant-numeric: tabular-nums; }
+.frise .rail { position: absolute; left: 0; right: 0; top: 0; bottom: 26px; border-radius: var(--ld-r-card); background: repeating-linear-gradient(90deg, transparent 0 calc(var(--h) - 1px), var(--ld-line) calc(var(--h) - 1px) var(--h)); }
+.blk { position: absolute; border-radius: var(--ld-r-card); padding: var(--ld-2) var(--ld-3); overflow: hidden; background: color-mix(in srgb, var(--c) 18%, #2a211e); border: 1px solid color-mix(in srgb, var(--c) 55%, transparent); color: var(--ld-ink); cursor: pointer; text-align: left; font: inherit; }
+.blk.court .h, .blk.court .t { display: none; }
+.blk .h { display: block; font-size: var(--ld-t-xs); color: var(--c); font-variant-numeric: tabular-nums; font-weight: 600; }
+.blk .t { display: block; font-weight: 650; font-size: 14.5px; line-height: 1.2; overflow-wrap: anywhere; }
+.blk.court { padding: 0; }
+.tag { position: absolute; display: flex; gap: 6px; align-items: baseline; white-space: nowrap; font-size: 13.5px; padding: 2px 0 0 8px; border-left: 2px solid var(--c); }
+.tag b { font-weight: 650; }
+.tag i { font-style: normal; color: var(--ld-ink-2); font-variant-numeric: tabular-nums; font-size: var(--ld-t-xs); }
+.blk.fixe { --c: var(--ld-alternance); }
+.blk.prop { --c: var(--ld-attente); border-style: dashed; background: rgba(255, 201, 124, .12); }
+.blk.libre { --c: var(--ld-ink-3); background: transparent; border-style: dotted; color: var(--ld-ink-2); }
+.now { position: absolute; top: -6px; bottom: 20px; width: 2px; background: var(--ld-ink); border-radius: 2px; box-shadow: 0 0 0 3px rgba(251, 241, 231, .12); }
+.now::before { content: ""; position: absolute; top: -4px; left: -4px; width: 10px; height: 10px; border-radius: 50%; background: var(--ld-ink); }
+.now span { position: absolute; top: -26px; left: 8px; font-size: var(--ld-t-xs); font-weight: 700; white-space: nowrap; }
+.legend { display: flex; flex-wrap: wrap; gap: var(--ld-2) var(--ld-4); margin-top: var(--ld-3); font-size: var(--ld-t-s); color: var(--ld-ink-2); }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+
+/* proposition de Léon */
+.prop-card { border: 1px dashed var(--ld-attente); background: rgba(255, 201, 124, .08); border-radius: var(--ld-r-card); padding: var(--ld-4); display: grid; gap: var(--ld-3); }
+.prop-card .who { color: var(--ld-attente); font-size: var(--ld-t-s); font-weight: 600; }
+.prop-card .row { display: flex; gap: var(--ld-2); flex-wrap: wrap; }
+
+/* tâches */
+.tasks { display: grid; gap: 2px; margin-top: var(--ld-3); }
+.task { display: grid; grid-template-columns: 26px minmax(0, 1fr); gap: var(--ld-3); align-items: start; padding: var(--ld-3) 0; border-top: 1px solid var(--ld-line); }
+.task:first-child { border-top: 0; }
+.check { width: 44px; height: 44px; margin: -11px 0 0 -11px; border: 0; background: none; cursor: pointer; padding: 0; display: grid; place-items: center; }
+.check::before { content: ""; width: 22px; height: 22px; border-radius: 50%; border: 1.5px solid var(--ld-ink-3); }
+.check:hover::before { background: rgba(251,241,231,.08); }
+.check.haute::before { border-color: var(--ld-retard); }
+.task .tt { font-weight: 550; overflow-wrap: anywhere; }
+.task .tm { font-size: var(--ld-t-s); color: var(--ld-ink-2); }
+.task .late { color: var(--ld-retard); }
+.more { margin-top: var(--ld-2); }
+.capture { display: flex; gap: var(--ld-2); margin-top: var(--ld-3); }
+.capture input { flex: 1; min-height: var(--ld-touch); border-radius: var(--ld-r-control); border: 1px solid var(--ld-line-strong); background: rgba(30, 24, 22, .6); color: var(--ld-ink); padding: 0 var(--ld-4); font: 16px var(--ld-font); }
+
+/* raccourcis vers les applis */
+.apps { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--ld-3); }
+.app { display: grid; gap: 2px; padding: var(--ld-4); border-radius: var(--ld-r-card); background: var(--ld-glass); border: 1px solid var(--ld-line); color: var(--ld-ink); text-decoration: none; position: relative; overflow: hidden; min-height: 92px; }
+.app::before { content: ""; position: absolute; inset: 0 0 auto 0; height: 3px; background: var(--c); }
+.app b { font-size: 16px; }
+.app span { font-size: var(--ld-t-s); color: var(--ld-ink-2); }
+.app:hover { border-color: var(--ld-line-strong); }
+
+/* ---------- Variante B : maintenant ---------- */
+.hero { display: grid; gap: var(--ld-4); grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); align-items: stretch; }
+.next { display: grid; gap: var(--ld-3); align-content: start; }
+.next .label { color: var(--ld-ink-2); font-size: var(--ld-t-s); }
+.next .big { font: 700 clamp(30px, 4.4vw, 44px)/1.05 var(--ld-font-display); letter-spacing: -.03em; }
+.next .when { font-size: 18px; color: var(--ld-ink-2); }
+.next .when b { color: var(--ld-ink); }
+.countdown { font-variant-numeric: tabular-nums; }
+.list { display: grid; margin-top: var(--ld-3); }
+.li { display: grid; grid-template-columns: 64px 10px minmax(0, 1fr); gap: var(--ld-3); align-items: start; padding: var(--ld-3) 0; border-top: 1px solid var(--ld-line); }
+.li:first-child { border-top: 0; }
+.li .hh { font-variant-numeric: tabular-nums; color: var(--ld-ink-2); font-size: var(--ld-t-s); padding-top: 1px; }
+.li .dot { margin-top: 7px; }
+.li.past { opacity: .45; }
+.li.prop .tt { color: var(--ld-attente); }
+.li .tt { font-weight: 600; overflow-wrap: anywhere; }
+.li .tm { font-size: var(--ld-t-s); color: var(--ld-ink-2); }
+.li.nowline { grid-template-columns: 64px minmax(0, 1fr); color: var(--ld-ink); font-size: var(--ld-t-xs); font-weight: 700; padding: 2px 0; border-top: 0; }
+.li.nowline i { height: 2px; background: var(--ld-ink); border-radius: 2px; align-self: center; }
+
+.demo { font-size: var(--ld-t-xs); color: var(--ld-ink-3); text-align: center; }
+.switch { position: fixed; right: max(12px, env(safe-area-inset-right)); bottom: max(12px, env(safe-area-inset-bottom)); display: flex; gap: 4px; padding: 4px; border-radius: var(--ld-r-pill); background: var(--ld-glass-strong); border: 1px solid var(--ld-line); -webkit-backdrop-filter: var(--ld-blur); backdrop-filter: var(--ld-blur); z-index: 5; }
+.switch a { padding: 12px 16px; min-height: 44px; display: inline-flex; align-items: center; border-radius: var(--ld-r-pill); color: var(--ld-ink-2); text-decoration: none; font-size: 14px; font-weight: 600; }
+.switch a[aria-current] { background: var(--ld-ink); color: #241c19; }
+
+.col-a { display: grid; gap: var(--ld-4); }
+@media (max-width: 980px) { .col-a { display: contents; } .col-a .apps { order: 3; } .grid-a, .hero { grid-template-columns: minmax(0, 1fr); } .apps { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 700px) {
+  .frise { height: auto; margin-top: var(--ld-3); }
+  .frise .rail, .frise .hours, .frise .now { display: none; }
+  .frise .tag { display: none; }
+  .frise .blk.court { padding: var(--ld-2) var(--ld-3); }
+  .frise .blk .h, .frise .blk .t { display: block !important; }
+  .frise .blk { position: relative; inset: auto !important; width: 100% !important; display: block; margin-top: var(--ld-2); min-height: 56px; }
+  .glass { padding: var(--ld-4); border-radius: 20px; }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+<main class="page" id="page"></main>
+<nav class="switch" aria-label="Variante"><a href="?v=a" id="sw-a">A · Frise</a><a href="?v=b" id="sw-b">B · Maintenant</a></nav>
+<script>
+{
+const DEMO = { demo: true, date: "2026-12-03", jour: "jeudi", heure: "14:20", taches: [ { id: "d1", titre: "Payer le loyer de décembre", prio: "haute", due: "2026-12-05" }, { id: "d2", titre: "Fiche de lecture (30 min)", prio: "moyenne", due: "2026-12-03" } ], repas: { titre: "Chili (exemple)" }, edt: { url: false, events: [] }, courses: 12, mood: null };
+const D = window.DATA || DEMO;
+const V = new URLSearchParams(location.search).get("v") === "b" ? "b" : "a";
+const esc = (t) => String(t == null ? "" : t).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const min = (hm) => { const [h, m] = hm.split(":").map(Number); return h * 60 + m; };
+const hm = (m) => String(Math.floor(m / 60)).padStart(2, "0") + ":" + String(m % 60).padStart(2, "0");
+const fr = (m) => Math.floor(m / 60) + " h " + String(m % 60).padStart(2, "0");
+const dur = (m) => (m >= 60 ? Math.floor(m / 60) + " h" + (m % 60 ? " " + String(m % 60).padStart(2, "0") : "") : m + " min");
+const NOW = min(D.heure);
+const clean = (t) => String(t).replace(/\s*:\s*$/, "").replace(/\s*:\s*avis.*$/i, "");
+
+// La journée : sources réelles (habitudes du profil, programme de 10 semaines, menu de Paul, emploi du temps IUT)
+const BLOCS = [
+  { d: "08:00", f: "17:30", t: "Travail (alternance)", src: "Horaire habituel", c: "var(--ld-alternance)", fixe: true },
+  ...((D.edt && D.edt.events) || []).map((e) => ({ d: e.debut.slice(11, 16), f: (e.fin || e.debut).slice(11, 16), t: e.titre, src: "IUT" + (e.lieu ? " · " + e.lieu : ""), c: "var(--ld-iut)" })),
+  { d: "18:45", f: "20:00", t: "Muscu", src: "Sport · programme", c: "var(--ld-sport)", app: "../sport/" },
+  { d: "20:00", f: "20:30", t: (D.repas && D.repas.titre) || "Dîner", src: "Repas · menu de Paul", c: "var(--ld-cuisine)", app: "../cuisine/" },
+  { d: "20:30", f: "21:00", t: D.philo || "Fiche de lecture", src: "Académie · philo", c: "var(--ld-academie)", app: "../academie/" },
+].sort((a, b) => min(a.d) - min(b.d));
+
+// Trous libres (après maintenant, jusqu'à 23 h 30), puis la proposition de Léon : la tâche haute la plus urgente, dans le premier trou assez long
+function trous() { const out = []; let cur = Math.max(NOW, min("07:00")); for (const b of BLOCS) { if (min(b.d) - cur >= 20) out.push({ d: cur, f: min(b.d) }); cur = Math.max(cur, min(b.f)); } if (min("23:30") - cur >= 20) out.push({ d: cur, f: min("23:30") }); return out; }
+const LIBRES = trous();
+const tacheProp = (D.taches || []).find((t) => t.prio === "haute" && /loyer|payer/i.test(t.titre)) || (D.taches || []).find((t) => t.prio === "haute");
+const PROP = tacheProp && LIBRES[0] ? { d: LIBRES[0].d + 10, f: LIBRES[0].d + 25, t: clean(tacheProp.titre).replace(/\s+à\s+la\s+.*$/, ""), task: tacheProp } : null;
+const prochain = BLOCS.find((b) => min(b.d) > NOW);
+const enCours = BLOCS.find((b) => min(b.d) <= NOW && min(b.f) > NOW);
+
+function topbar() {
+  return '<header class="top"><div><h1>Aujourd’hui</h1><p class="date">' + esc(D.jour.charAt(0).toUpperCase() + D.jour.slice(1)) + " 3 décembre · " + esc(fr(NOW)) + (D.demo ? " · exemple" : "") + '</p></div><div class="actions"><a class="btn" href="#leon">Parler à Léon</a><button class="btn primary" type="button">Nouvelle tâche</button></div></header>';
+}
+function band() {
+  const iut = D.edt && D.edt.url ? "<b>IUT</b> à jour" : '<span class="warn">Emploi du temps IUT pas encore relié</span> · colle le lien dans l’appli IUT';
+  return '<div class="band" role="status"><span class="dot" style="--c:var(--ld-iut)"></span>' + iut + '<span aria-hidden="true">·</span><span><b>Aucun imprévu</b> aujourd’hui</span></div>';
+}
+function propCard() {
+  if (!PROP) return "";
+  return '<div class="prop-card"><span class="who">Léon propose · en attente de ta décision</span><div><b>' + esc(PROP.t) + '</b><p class="meta">' + esc(hm(PROP.d)) + "–" + esc(hm(PROP.f)) + " · " + esc(dur(PROP.f - PROP.d)) + " · dans ton trou de " + esc(dur(LIBRES[0].f - LIBRES[0].d)) + " après le travail</p></div>" +
+    '<div class="row"><button class="btn ok" type="button">Accepter</button><button class="btn" type="button">Décaler</button><button class="btn ghost" type="button">Refuser</button></div></div>';
+}
+function tasks(n) {
+  const T = (D.taches || []).slice(0, n);
+  const rest = (D.taches || []).length - T.length;
+  return '<div class="tasks">' + T.map((t) => '<div class="task"><button class="check ' + esc(t.prio) + '" type="button" aria-label="Terminer : ' + esc(clean(t.titre)) + '"></button><div><p class="tt">' + esc(clean(t.titre)) + '</p><p class="tm">' + (t.prio === "haute" ? "Priorité haute" : "Priorité moyenne") + (t.due ? " · " + (t.due < D.date ? '<span class="late">en retard depuis le ' + esc(t.due.slice(8) + "/" + t.due.slice(5, 7)) + "</span>" : "pour le " + esc(t.due.slice(8) + "/" + t.due.slice(5, 7))) : "") + "</p></div></div>").join("") + "</div>" +
+    (rest > 0 ? '<a class="btn ghost more" href="../#taches">Voir les ' + rest + " autres</a>" : "") +
+    '<form class="capture" onsubmit="return false"><label class="sr" for="cap" style="position:absolute;left:-9999px">Nouvelle tâche</label><input id="cap" placeholder="Une tâche, une idée…" autocomplete="off"><button class="btn" type="submit">Ajouter</button></form>';
+}
+function apps() {
+  const A = [["IUT", "../iut/", "var(--ld-iut)", D.edt && D.edt.url ? "Emploi du temps à jour" : "Emploi du temps à relier"], ["Académie", "../academie/", "var(--ld-academie)", (D.philo || "Fiche de lecture") + " ce soir"], ["Sport", "../sport/", "var(--ld-sport)", "Muscu à 18 h 45"], ["Alimentation", "../cuisine/", "var(--ld-cuisine)", D.courses + " articles à acheter"]];
+  return '<nav class="apps" aria-label="Applis">' + A.map((a) => '<a class="app" href="' + a[1] + '" style="--c:' + a[2] + '"><b>' + a[0] + "</b><span>" + esc(a[3]) + "</span></a>").join("") + "</nav>";
+}
+function frise() {
+  const S = Math.max(7, Math.min(Math.floor(NOW / 60) - 1, 14)) * 60, E = min("24:00"), W = E - S, x = (m) => ((m - S) / W) * 100;
+  const hours = []; for (let h = S / 60; h < 24; h += 1) hours.push('<span style="left:' + x(h * 60) + '%">' + h + " h</span>");
+  const lanes = [];
+  const blk = (b, cls) => {
+    const d0 = Math.max(min(b.d), S), L = x(d0), Wd = x(min(b.f)) - L, court = min(b.f) - min(b.d) < 90;
+    const top = cls.includes("prop") ? 14 : 14, h = 70;
+    const c = cls + (court ? " court" : "");
+    let out = '<button type="button" class="blk ' + c + '" aria-label="' + esc(b.d + "–" + b.f + " " + b.t) + '" style="left:' + L + "%;width:calc(" + Wd + '% - 3px);top:' + top + "px;height:" + h + "px;--c:" + b.c + '"><span class="h">' + esc(b.d) + "–" + esc(b.f) + '</span><span class="t">' + esc(b.t) + "</span></button>";
+    if (court) { const w = (b.d.length + b.t.length) * 0.75 + 3; let ln = lanes.findIndex((e) => e <= L); if (ln < 0) { ln = lanes.length; lanes.push(0); } lanes[ln] = L + w; out += '<div class="tag" aria-hidden="true" style="left:' + L + "%;top:" + (96 + ln * 30) + "px;--c:" + b.c + '"><i>' + esc(b.d) + "</i><b>" + esc(b.t) + "</b></div>"; }
+    return out;
+  };
+  const items = [...BLOCS.map((b) => [b, b.fixe ? "fixe" : ""]), ...LIBRES.filter((l) => l.f - l.d >= 40).map((l) => [{ d: hm(l.d), f: hm(l.f), t: "Libre · " + dur(l.f - l.d), c: "var(--ld-ink-3)" }, "libre"]), ...(PROP ? [[{ d: hm(PROP.d), f: hm(PROP.f), t: "Proposé : " + PROP.t, c: "var(--ld-attente)" }, "prop"]] : [])].sort((a, b) => min(a[0].d) - min(b[0].d));
+  return '<section class="glass" aria-label="Planning"><div class="frise-head"><h2>Planning</h2><p class="meta">' + (enCours ? "En cours : " + esc(enCours.t) + " jusqu’à " + esc(fr(min(enCours.f))) : "") + (prochain ? " · ensuite " + esc(prochain.t) + " à " + esc(fr(min(prochain.d))) : "") + "</p></div>" +
+    '<div class="frise" style="--h:' + (100 / ((E - S) / 60)) + '%"><div class="rail"></div>' + items.map((it) => blk(it[0], it[1])).join("") + '<div class="now" style="left:' + x(NOW) + '%"><span>' + esc(fr(NOW)) + '</span></div><div class="hours">' + hours.join("") + "</div></div>" +
+    '<div class="legend"><span><i class="dot" style="--c:var(--ld-alternance)"></i>Travail</span><span><i class="dot" style="--c:var(--ld-sport)"></i>Sport</span><span><i class="dot" style="--c:var(--ld-cuisine)"></i>Repas</span><span><i class="dot" style="--c:var(--ld-academie)"></i>Académie</span><span><i class="dot" style="--c:var(--ld-attente)"></i>Proposé par Léon</span></div></section>';
+}
+function variantA() {
+  return topbar() + band() + '<div class="grid-a"><div class="col-a">' + frise() + apps() + '</div><section class="glass" aria-label="À faire"><h2>À faire</h2>' + '<div style="margin-top:var(--ld-3)">' + propCard() + "</div>" + tasks(5) + "</section></div>";
+}
+function agenda() {
+  const items = [...BLOCS.map((b) => ({ ...b, m: min(b.d) })), ...(PROP ? [{ d: hm(PROP.d), f: hm(PROP.f), t: PROP.t, src: "Proposé par Léon · à valider", c: "var(--ld-attente)", prop: true, m: PROP.d }] : []), ...LIBRES.filter((l) => l.f - l.d >= 40).map((l) => ({ d: hm(l.d), f: hm(l.f), t: "Libre · " + dur(l.f - l.d), src: "Garder libre ?", c: "var(--ld-ink-3)", m: l.d + 1 }))].sort((a, b) => a.m - b.m);
+  let nowDone = false; let h = "";
+  for (const it of items) {
+    if (!nowDone && it.m > NOW) { h += '<div class="li nowline"><span>' + esc(fr(NOW)) + "</span><i></i></div>"; nowDone = true; }
+    const past = min(it.f) <= NOW;
+    h += '<div class="li' + (past ? " past" : "") + (it.prop ? " prop" : "") + '"><span class="hh">' + esc(it.d) + '</span><span class="dot" style="--c:' + it.c + '"></span><div><p class="tt">' + esc(it.t) + '</p><p class="tm">' + esc(it.d) + "–" + esc(it.f) + " · " + esc(it.src) + "</p></div></div>";
+  }
+  return '<div class="list">' + h + "</div>";
+}
+function variantB() {
+  const n = prochain, wait = n ? min(n.d) - NOW : 0;
+  return topbar() + band() +
+    '<div class="hero"><section class="glass next" aria-label="Ensuite"><p class="label">' + (enCours ? "En ce moment : " + esc(enCours.t) + " · ensuite" : "Ensuite") + '</p><p class="big">' + esc(n ? n.t : "Rien de prévu") + "</p>" + (n ? '<p class="when">à <b>' + esc(fr(min(n.d))) + '</b> · dans <span class="countdown">' + esc(dur(wait)) + "</span> · " + esc(n.src) + "</p>" : "") + (n && n.app ? '<div><a class="btn" href="' + n.app + '">Ouvrir ' + esc(n.src.split(" ·")[0]) + "</a></div>" : "") + propCard() + "</section>" +
+    '<section class="glass" aria-label="La journée"><h2>La journée</h2>' + agenda() + "</section></div>" +
+    '<section class="glass" aria-label="À faire"><h2>À faire</h2>' + tasks(6) + "</section>" + apps();
+}
+document.getElementById("page").innerHTML = (V === "a" ? variantA() : variantB()) + (D.demo ? '<p class="demo">Données d’exemple</p>' : '<p class="demo">Prototype avec tes données du ' + esc(D.date) + " · rien n’est enregistré</p>");
+document.getElementById(V === "a" ? "sw-a" : "sw-b").setAttribute("aria-current", "page");
+}
+</script>
+</body>
+</html>
