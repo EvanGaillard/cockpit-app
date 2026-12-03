@@ -1,27 +1,33 @@
 /* Léon Design System · jetons communs aux 5 applis (v0.1, 03/12/2026).
- * Direction validée avec Codex : fond brun graphite, verre fumé, une couleur feutrée par domaine,
+ * Direction : noir fumé, verre teinté dans l'esprit Liquid Glass (choix du 03/12), une couleur feutrée par domaine,
  * l'ambre réservé aux propositions de Léon en attente (toujours avec un libellé et une bordure pointillée).
  * Règles d'usage : .claude/skills/design/SKILL.md du coffre. */
 :root {
   color-scheme: dark;
   /* fond et surfaces */
-  --ld-bg: #1d1816;            /* graphite brun */
-  --ld-bg-glow: #4a322a;       /* halo localisé, jamais en aplat */
-  --ld-glass: rgba(58, 46, 42, .72);
-  --ld-glass-strong: rgba(70, 56, 51, .88);
-  --ld-line: rgba(255, 236, 220, .14);
-  --ld-line-strong: rgba(255, 236, 220, .26);
+  --ld-bg: #070708;            /* noir fumé, neutre */
+  --ld-bg-glow: #2a2d35;       /* lumière diffuse derrière le verre, jamais en aplat */
+  --ld-bg-glow-2: #1f1f26;
+  --ld-glass: rgba(30, 30, 34, .52);        /* verre teinté : on devine le fond */
+  --ld-glass-strong: rgba(44, 44, 50, .62); /* contrôles posés sur le verre */
+  --ld-glass-sunk: rgba(0, 0, 0, .28);      /* champ de saisie, bandeau : creusé dans le verre */
+  --ld-line: rgba(255, 255, 255, .09);
+  --ld-line-strong: rgba(255, 255, 255, .18);
+  /* reflet du verre : arête claire en haut, ombre portée douce */
+  --ld-edge: inset 0 1px 0 rgba(255, 255, 255, .16), inset 0 -1px 0 rgba(255, 255, 255, .03), 0 18px 44px rgba(0, 0, 0, .45);
+  --ld-edge-soft: inset 0 1px 0 rgba(255, 255, 255, .12), 0 6px 18px rgba(0, 0, 0, .3);
   /* texte */
-  --ld-ink: #fbf1e7;
-  --ld-ink-2: #d6c3b5;         /* secondaire, contraste ≥ 7:1 sur le fond */
-  --ld-ink-3: #a8958a;         /* tertiaire, jamais pour une information seule */
+  --ld-ink: #f5f5f7;
+  --ld-ink-2: #b9b9c0;         /* secondaire, contraste ≥ 7:1 sur le fond */
+  --ld-ink-3: #8a8a92;         /* tertiaire, jamais pour une information seule */
+  --ld-on-ink: #0b0b0d;        /* texte posé sur un bouton clair */
   /* domaines (accents, jamais en fond plein) */
   --ld-iut: #a9c6fb;
   --ld-alternance: #b5d7d1;
   --ld-academie: #d4b9ff;
   --ld-sport: #b8dfa3;
   --ld-cuisine: #f0a896;
-  --ld-perso: #e7d6c8;
+  --ld-perso: #e4e4ea;
   /* statuts */
   --ld-attente: #ffc97c;       /* proposition de Léon à valider */
   --ld-retard: #ff9f8a;
@@ -39,7 +45,7 @@
   --ld-1: 4px; --ld-2: 8px; --ld-3: 12px; --ld-4: 16px; --ld-5: 20px; --ld-6: 24px; --ld-8: 32px; --ld-10: 40px;
   /* rayons : plus grand pour les conteneurs, plus petit pour ce qui est dedans */
   --ld-r-panel: 24px; --ld-r-card: 14px; --ld-r-control: 12px; --ld-r-pill: 999px;
-  --ld-blur: saturate(140%) blur(18px);
+  --ld-blur: saturate(180%) blur(28px);
   --ld-touch: 44px;
   --ld-ease: cubic-bezier(.2, .8, .2, 1);
 }
