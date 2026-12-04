@@ -106,3 +106,13 @@ a { color: var(--accent); }
 .semaine li b { color: var(--muted); font-weight: 600; } .semaine li.auj b { color: var(--ink); }
 .regles summary { cursor: pointer; font-weight: 600; min-height: 44px; display: flex; align-items: center; }
 .regles ul { margin: 0; padding-left: 18px; display: grid; gap: 6px; color: var(--muted); font-size: 15px; }
+/* bilans */
+.btab { overflow-x: auto; }
+.btab table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; font-size: 15px; }
+.btab th, .btab td { padding: 8px 6px; text-align: right; border-top: 1px solid var(--line); white-space: nowrap; }
+.btab thead th { border-top: 0; color: var(--muted); font-weight: 600; font-size: 13px; }
+.btab tbody th { text-align: left; font-weight: 600; white-space: normal; }
+.btab small { display: block; color: var(--muted); font-weight: 400; font-size: 12px; }
+.head2 { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.head2 a { color: var(--accent); font-weight: 600; text-decoration: none; min-height: 44px; display: inline-flex; align-items: center; }
+#b-form label small { color: var(--muted); font-weight: 400; }

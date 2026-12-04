@@ -111,9 +111,9 @@
   let view = "jour", current = null;
   function toast(t) { const el = $("#toast"); el.textContent = t; el.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => (el.hidden = true), 2600); }
   function render() {
-    $$(".tabs a").forEach((a) => a.classList.toggle("on", a.dataset.v === (view === "seance" ? "historique" : view === "muscu" || view === "course" ? "jour" : view)));
+    $$(".tabs a").forEach((a) => a.classList.toggle("on", a.dataset.v === (view === "seance" || view === "bilan" ? "historique" : view === "muscu" || view === "course" ? "jour" : view)));
     $$(".view").forEach((v) => (v.hidden = v.dataset.view !== view));
-    ({ jour: rJour, muscu: rMuscu, course: rCourse, historique: rHisto, seance: rSeance, reglages: rReglages })[view]();
+    ({ jour: rJour, muscu: rMuscu, course: rCourse, historique: rHisto, seance: rSeance, bilan: rBilan, reglages: rReglages })[view]();
   }
 
   // contenu de la séance prévue : but, exercices avec l'objectif et la dernière fois
@@ -132,6 +132,7 @@
     else if (pv === "muscu") h += '<div class="card hero"><p class="eyebrow">Séance prévue</p><h2>Muscu' + (sp && sp.titre ? " · " + esc(sp.titre) : "") + "</h2>" + detailSeance(sp, t) + (fait.some((k) => typeOf(k) === "muscu") ? '<p class="ok">✓ Faite aujourd\'hui</p>' : '<button class="btn big primary" type="button" data-go="muscu">Commencer la muscu</button>') + "</div>";
     else if (pv === "course") h += '<div class="card hero"><p class="eyebrow">Séance prévue</p><h2>' + (sp ? esc(sp.titre || "Course") + (distanceDu(sp, t) ? " · " + esc(String(distanceDu(sp, t)).replace(".", ",")) + " km" : "") : "Course") + "</h2>" + detailSeance(sp, t) + (fait.some((k) => typeOf(k) === "course") ? '<p class="ok">✓ Faite aujourd\'hui</p>' : '<button class="btn big primary" type="button" data-go="course">Enregistrer la course</button>') + "</div>";
     else h += '<div class="card hero"><p class="eyebrow">' + (pv === "repos" && sp ? "Repos" : pv === "repos" ? "Lundi : repos" : t < PLAN_START ? "Le programme commence le 30 novembre" : "Pas de séance prévue") + "</p><h2>" + (pv === "repos" ? "Récupération" : "Séance libre") + "</h2>" + (sp && sp.but ? '<p class="hint">' + esc(sp.but) + "</p>" : "") + "</div>";
+    const bd = bilanDu(t); if (bd) h += '<div class="card"><p class="eyebrow">Bilan du ' + esc(fshort(bd)) + '</p><h2>5 minutes pour mesurer tes progrès</h2><a class="btn big" href="#bilan">Faire le bilan</a></div>';
     h += '<div class="card"><p class="eyebrow">Hors planning</p><div class="row"><button class="btn big" type="button" data-go="muscu-hors">Muscu</button><button class="btn big" type="button" data-go="course-hors">Course</button></div></div>';
     if (fait.length) h += '<div class="card"><p class="eyebrow">Aujourd\'hui</p>' + fait.map(lineHtml).join("") + "</div>";
     const pg = prog();
@@ -276,7 +277,40 @@
   function lineHtml(k) { const e = log()[k]; return '<a class="ligne" href="#seance/' + esc(encodeURIComponent(k)) + '"><span class="tag tag-' + esc(typeOf(k, e)) + '">' + (typeOf(k, e) === "muscu" ? "Muscu" : "Course") + "</span><span><b>" + esc(fshort(k.slice(0, 10))) + "</b><span class=\"meta\">" + esc(resume(k, e)) + (e.hors ? " · hors planning" : "") + "</span></span></a>"; }
   function rHisto() {
     const ks = Object.keys(log()).filter((k) => log()[k] && log()[k].done && isSport(k, log()[k])).sort().reverse();
-    $("#histo").innerHTML = ks.length ? '<div class="card">' + ks.map(lineHtml).join("") + "</div>" : '<p class="empty">Pas encore de séance enregistrée.</p>';
+    $("#histo").innerHTML = '<div class="card"><div class="head2"><p class="eyebrow">Bilans</p><a href="#bilan">Faire un bilan</a></div>' + bilanTable() + "</div>" + (ks.length ? '<div class="card">' + ks.map(lineHtml).join("") + "</div>" : '<p class="empty">Pas encore de séance enregistrée.</p>');
+  }
+  // ---------- bilans (planning.bilans) : quelques repères toutes les 4 semaines, sans test maximal ----------
+  const BILAN_DEF = [{ id: "tractions", nom: "Tractions strictes", unite: "répétitions" }, { id: "pompes", nom: "Pompes propres", unite: "répétitions" }, { id: "course5", nom: "5 km en allure facile", unite: "minutes" }, { id: "genou", nom: "Douleur au genou", unite: "0 à 10" }];
+  const bilanDef = () => { const p = prog(); return p && Array.isArray(p.bilan) && p.bilan.length ? p.bilan : BILAN_DEF; };
+  const bilans = () => (P && P.bilans && typeof P.bilans === "object" ? P.bilans : {});
+  // le bilan prévu autour d'aujourd'hui (3 jours avant à 3 jours après) s'il n'est pas encore fait
+  function bilanDu(t) {
+    const p = prog(); if (!p || !Array.isArray(p.bilans)) return null; const T = parseKey(t);
+    const d = p.bilans.find((x) => Math.abs(parseKey(x) - T) <= 3 * 864e5); if (!d) return null;
+    return Object.keys(bilans()).some((k) => Math.abs(parseKey(k) - parseKey(d)) <= 3 * 864e5) ? null : d;
+  }
+  function bilanTable() {
+    const ks = Object.keys(bilans()).sort(); if (!ks.length) return '<p class="empty">Pas encore de bilan.</p>';
+    const def = bilanDef(), cols = ks.slice(-4);
+    return '<div class="btab"><table><thead><tr><th></th>' + cols.map((k) => "<th>" + esc(fshort(k)) + (bilans()[k].source === "declare" ? "<small>déclaré</small>" : "") + "</th>").join("") + "</tr></thead><tbody>" +
+      def.map((f) => "<tr><th>" + esc(f.nom) + "<small>" + esc(f.unite || "") + "</small></th>" + cols.map((k) => { const v = (bilans()[k].valeurs || {})[f.id]; return "<td>" + (v == null || v === "" ? "—" : esc(String(v).replace(".", ","))) + "</td>"; }).join("") + "</tr>").join("") + "</tbody></table></div>";
+  }
+  function rBilan() {
+    const def = bilanDef(), t = today();
+    let h = '<a class="back-l" href="#historique">← Historique</a><h1>Bilan</h1><p class="hint">5 minutes. Pas d\'effort maximal : arrête chaque mouvement dès que la forme se dégrade.</p><form class="card" id="b-form" autocomplete="off">' +
+      def.map((f) => '<label for="b-' + esc(f.id) + '">' + esc(f.nom) + " <small>(" + esc(f.unite || "") + ")</small></label>" + (f.aide ? '<p class="meta">' + esc(f.aide) + "</p>" : "") + '<input id="b-' + esc(f.id) + '" inputmode="decimal" maxlength="8">').join("") +
+      '<label for="b-note">Note (facultatif)</label><textarea id="b-note" rows="2" maxlength="600"></textarea><button class="btn big primary" type="submit">Enregistrer le bilan</button></form>';
+    h += '<div class="card"><p class="eyebrow">Tes bilans</p>' + bilanTable() + "</div>";
+    $("#bilan").innerHTML = h;
+    $("#b-form").addEventListener("submit", (e) => {
+      e.preventDefault(); const valeurs = {}; let n = 0;
+      def.forEach((f) => { const v = num($("#b-" + f.id).value); if (v != null && v >= 0) { valeurs[f.id] = v; n++; } });
+      if (!n) { toast("Remplis au moins un repère"); return; }
+      const doc = S.get("planning") || {}; doc.log = doc.log || {}; doc.bilans = doc.bilans && typeof doc.bilans === "object" ? doc.bilans : {};
+      doc.bilans[t] = { valeurs, note: $("#b-note").value.trim().slice(0, 600), at: new Date().toISOString(), source: "sport" };
+      P = doc; S.set("planning", doc); toast("Bilan enregistré"); rBilan();
+      if (valeurs.genou != null && valeurs.genou > 3) toast("Genou au-dessus de 3 : allège la course, et si ça dure, consulte un médecin ou un kiné.");
+    });
   }
   function rSeance() {
     const k = current, e = log()[k];

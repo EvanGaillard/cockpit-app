@@ -116,7 +116,7 @@ async function until(fn, ms) { const t0 = Date.now(); while (Date.now() - t0 < (
     mock.external("planning.json", (d) => { d.programme = { nom: "Programme d'exemple", debut: "2026-11-30", fin: "2027-02-07", semaine: { 1: "repos", 2: "A", 3: "course", 4: "A", 5: "course", 6: "A", 0: "longue" },
       seances: { repos: { type: "repos", titre: "Repos" }, A: { type: "muscu", titre: "Séance d'exemple", duree: 45, but: "But d'exemple.", echauffement: "Échauffement d'exemple.", exos: [{ nom: "Exo exemple un", series: 4, reps: "5", repos: 120, charge: "charge d'exemple", sans: "Variante d'exemple" }, { nom: "Exo exemple deux", series: 3, reps: "8", repos: 60 }] },
         course: { type: "course", titre: "Course facile", distance: 5, but: "Allure facile." }, longue: { type: "course", titre: "Sortie longue", distance: 5, paliers: { "2026-12-20": 6 } } },
-      regles: ["Règle d'exemple."] }; });
+      regles: ["Règle d'exemple."], bilans: ["2026-12-02"] }; });
     await page.goto(BASE + "sport/#jour"); await resync();
     check(label + " · programme : séance du jour détaillée (titre, exercices, objectif)", await until(async () => { const j = await page.textContent("#jour"); return /Séance d'exemple/.test(j) && /Exo exemple un/.test(j) && /4 × 5/.test(j) && /Ta semaine/.test(j); }));
     check(label + " · programme : pas de défilement horizontal", await noH());
@@ -129,7 +129,21 @@ async function until(fn, ms) { const t0 = Date.now(); while (Date.now() - t0 < (
     await page.screenshot({ path: path.join(SHOTS, slug + "-6-programme-muscu.png"), fullPage: true });
     page.once("dialog", (d) => d.accept()); await page.click("#m-abandon");
     await until(async () => (await page.locator("#jour .hero").count()) === 1);
-    mock.external("planning.json", (d) => { delete d.programme; });
+    // ----- bilan (planning.bilans) -----
+    check(label + " · bilan prévu à J-1 : carte « Faire le bilan »", await until(async () => (await page.locator('#jour a[href="#bilan"]').count()) === 1));
+    await page.click('#jour a[href="#bilan"]');
+    await until(async () => (await page.locator("#b-tractions").count()) === 1);
+    await page.click("#b-form button[type=submit]");
+    check(label + " · bilan vide : refusé", await until(async () => /au moins un repère/.test(await page.textContent("#toast"))));
+    await page.fill("#b-tractions", "3"); await page.fill("#b-pompes", "12"); await page.fill("#b-course5", "38,5");
+    await page.click("#b-form button[type=submit]");
+    check(label + " · bilan enregistré dans planning.bilans", await until(() => { const b = (mock.json("planning.json").bilans || {})["2026-12-01"]; return b && b.valeurs.tractions === 3 && b.valeurs.course5 === 38.5 && b.valeurs.genou === undefined; }));
+    check(label + " · bilan : tableau affiché (38,5)", await until(async () => /38,5/.test(await page.textContent("#bilan"))));
+    check(label + " · bilan : pas de défilement horizontal", await noH());
+    await page.screenshot({ path: path.join(SHOTS, slug + "-7-bilan.png"), fullPage: true });
+    await page.goto(BASE + "sport/#jour");
+    check(label + " · bilan fait : la carte disparaît", await until(async () => /Ta semaine/.test(await page.textContent("#jour")) && (await page.locator('#jour a[href="#bilan"]').count()) === 0));
+    mock.external("planning.json", (d) => { delete d.programme; delete d.bilans; });
     await ctx.close();
   }
   // ----- texte libre du raccourci (format « date;durée;distance;fc ») et Henri course -----
