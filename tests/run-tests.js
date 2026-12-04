@@ -222,7 +222,7 @@ const VIEWS = ["aujourdhui", "taches", "projets", "notes", "semaine", "equipe", 
     await page.reload();
     const shown = await until(async () => (await page.locator("#hab-today .hab").count()) > 0, 5000, "ouverture hors ligne");
     check("hors ligne : l'app s'ouvre et affiche les données locales", shown);
-    check("hors ligne : thème noir fumé chargé depuis le cache", await page.evaluate(() => getComputedStyle(document.body).backgroundColor === "rgb(7, 7, 8)" && getComputedStyle(document.documentElement).getPropertyValue("--ld-glass").trim() !== ""));
+    check("hors ligne : thème noir fumé chargé depuis le cache", await page.evaluate(() => getComputedStyle(document.documentElement).backgroundColor === "rgb(7, 7, 8)" && getComputedStyle(document.documentElement).getPropertyValue("--ld-glass").trim() !== ""));
     await page.click("#hab-today .hab >> nth=1");
     await page.screenshot({ path: path.join(SHOTS, "tel-hors-ligne.png") });
     await ctx.setOffline(false);

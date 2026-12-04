@@ -17,7 +17,7 @@
  * L'IA n'est pas dans l'app : les profs travaillent dans le bureau de Margaux et écrivent ce document avec ldata. */
 (function () {
   "use strict";
-  const APP_VERSION = "0.6.0";
+  const APP_VERSION = "0.6.3";
   // Deux applis, un seul code : l'Académie (apprentissages perso) et l'IUT (école et alternance, sobre).
   // L'IUT charge ce fichier avec self.ACAD_MODE = "iut". Les données ne bougent pas : devoirs dans « academie », EDT et contacts dans « iut ».
   const IUT = self.ACAD_MODE === "iut";

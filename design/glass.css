@@ -1,0 +1,66 @@
+/* Léon Design System · socle « verre sur paysage » commun aux 5 applis (04/12/2026).
+   Chaque appli a son identité : une photo de montagne et une couleur (html[data-ld=…]).
+   Photos : Unsplash (licence Unsplash, usage libre), voir design/fonds/CREDITS.md.
+   À charger APRÈS la feuille de style de l'appli et après tokens.css. */
+html[data-ld] { color-scheme: dark; background: var(--ld-bg); }
+html[data-ld] body { background: transparent !important; background-image: none !important; color: var(--ld-ink); -webkit-font-smoothing: antialiased; }
+html[data-ld] body::before { content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none; background-color: var(--ld-bg); background-size: cover; background-position: center 35%; }
+/* voile : le haut de la photo reste visible, le bas fonce pour la lecture */
+html[data-ld] body::after { content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none; background: linear-gradient(180deg, rgba(5,5,7,.25) 0%, rgba(5,5,7,.55) 45%, rgba(5,5,7,.78) 100%); }
+
+/* identité de chaque appli : une combinaison du livre de Sanzo Wada (couleur principale, couleur d'appoint) */
+html[data-ld="cockpit"]  { --ld-accent: var(--ld-cockpit);  --ld-accent-2: var(--ld-cockpit-2); }
+html[data-ld="academie"] { --ld-accent: var(--ld-academie); --ld-accent-2: var(--ld-academie-2); }
+html[data-ld="iut"]      { --ld-accent: var(--ld-iut);      --ld-accent-2: var(--ld-iut-2); }
+html[data-ld="sport"]    { --ld-accent: var(--ld-sport);    --ld-accent-2: var(--ld-sport-2); }
+html[data-ld="cuisine"]  { --ld-accent: var(--ld-cuisine);  --ld-accent-2: var(--ld-cuisine-2); }
+html[data-ld="cockpit"]  body::before { background-image: url(fonds/cockpit.jpg); background-position: center 40%; }
+html[data-ld="academie"] body::before { background-image: url(fonds/academie.jpg); background-position: center 30%; }
+html[data-ld="iut"]      body::before { background-image: url(fonds/iut.jpg); background-position: center 60%; }
+html[data-ld="sport"]    body::before { background-image: url(fonds/sport.jpg); background-position: center 45%; }
+html[data-ld="cuisine"]  body::before { background-image: url(fonds/cuisine.jpg); background-position: center 50%; }
+@media (max-width: 900px) {
+  html[data-ld="cockpit"]  body::before { background-image: url(fonds/cockpit-m.jpg); background-position: 30% 40%; }
+  html[data-ld="academie"] body::before { background-image: url(fonds/academie-m.jpg); background-position: 70% 30%; }
+  html[data-ld="iut"]      body::before { background-image: url(fonds/iut-m.jpg); background-position: 55% 60%; }
+  html[data-ld="sport"]    body::before { background-image: url(fonds/sport-m.jpg); background-position: 35% 45%; }
+  html[data-ld="cuisine"]  body::before { background-image: url(fonds/cuisine-m.jpg); background-position: 45% 50%; }
+}
+
+/* variables des applis Académie, IUT, Sport, Alimentation (même vocabulaire) */
+html[data-ld]:not([data-ld="cockpit"]) {
+  --bg: transparent; --card: var(--ld-glass); --ink: var(--ld-ink); --muted: var(--ld-ink-2); --line: var(--ld-line);
+  --accent: var(--ld-accent); --accent-ink: var(--ld-on-ink); --good: var(--ld-ok); --warn: var(--ld-attente); --bad: var(--ld-retard);
+  --soft: color-mix(in srgb, var(--ld-accent) 14%, transparent); --hill-1: transparent; --hill-2: transparent;
+  --shadow: var(--ld-edge-soft); --f-display: var(--ld-font-display); --f-body: var(--ld-font);
+}
+html[data-ld]:not([data-ld="cockpit"]) .card, html[data-ld]:not([data-ld="cockpit"]) .mat, html[data-ld]:not([data-ld="cockpit"]) .pf { -webkit-backdrop-filter: var(--ld-blur); backdrop-filter: var(--ld-blur); border: 1px solid var(--ld-line); box-shadow: var(--ld-edge); }
+html[data-ld] input, html[data-ld] select, html[data-ld] textarea { color-scheme: dark; }
+html[data-ld] :focus-visible { outline-color: var(--ld-accent); }
+@media (prefers-reduced-transparency: reduce) { html[data-ld] { --ld-glass: rgba(24, 24, 28, .94); --ld-glass-strong: rgba(36, 36, 42, .96); } }
+
+/* ce qui reste en dur dans les feuilles des applis (fonds clairs, texte blanc sur l'encre devenue claire) */
+html[data-ld] .top { background: transparent !important; height: 96px; }
+html[data-ld] .peaks { display: none; }
+html[data-ld] .back, html[data-ld] .sync { background: var(--ld-glass-strong); -webkit-backdrop-filter: var(--ld-blur); backdrop-filter: var(--ld-blur); box-shadow: var(--ld-edge-soft); color: var(--ld-ink); }
+html[data-ld] .back { color: var(--ld-accent); }
+html[data-ld] .dot { background: var(--ld-ink-3); } html[data-ld] .dot.ok { background: var(--ld-ok); } html[data-ld] .dot.wait { background: var(--ld-attente); } html[data-ld] .dot.err { background: var(--ld-retard); }
+html[data-ld] .badge, html[data-ld] .pill.on, html[data-ld] .sam-chips .pill.on, html[data-ld] .chip[aria-pressed="true"] { background: var(--ld-accent); border-color: var(--ld-accent); color: var(--ld-on-ink); }
+html[data-ld] .toast { background: var(--ld-glass-strong); color: var(--ld-ink); -webkit-backdrop-filter: var(--ld-blur); backdrop-filter: var(--ld-blur); box-shadow: var(--ld-edge); }
+html[data-ld] input, html[data-ld] select, html[data-ld] textarea { background: var(--ld-glass-sunk); color: var(--ld-ink); border-color: var(--ld-line-strong); }
+html[data-ld] input::placeholder, html[data-ld] textarea::placeholder { color: var(--ld-ink-3); }
+html[data-ld] select option { background: #1c1c20; color: var(--ld-ink); }
+html[data-ld] .btn:focus-visible, html[data-ld] .pill:focus-visible, html[data-ld] a:focus-visible, html[data-ld] select:focus-visible, html[data-ld] input:focus-visible, html[data-ld] textarea:focus-visible, html[data-ld] .pm:focus-visible, html[data-ld] summary:focus-visible, html[data-ld] .chip:focus-visible { outline: 2px solid var(--ld-accent); outline-offset: 2px; }
+html[data-ld] .chip { color: var(--ld-on-ink); }
+html[data-ld] .st, html[data-ld] .pill-s, html[data-ld] .avatar, html[data-ld] .trav, html[data-ld] code, html[data-ld] .sam-plan, html[data-ld] .bulle { background: rgba(255, 255, 255, .07); }
+html[data-ld] .avatar, html[data-ld] .trav { color: var(--ld-accent); }
+html[data-ld] .bulle.moi { background: color-mix(in srgb, var(--ld-accent) 22%, transparent); }
+html[data-ld] .st-premier_rendu, html[data-ld] .st-rendu, html[data-ld] .ech-confirmee .pill-s, html[data-ld] .trav-pret { background: rgba(159, 216, 168, .14); color: var(--ld-ok); }
+html[data-ld] .st-retravail, html[data-ld] .ech-a_verifier .pill-s, html[data-ld] .trav-erreur, html[data-ld] .tagc { background: rgba(253, 197, 126, .14); color: var(--ld-attente); }
+html[data-ld] .manque, html[data-ld] .urgence, html[data-ld] .warn, html[data-ld] .cours.ch-modifie, html[data-ld] .cours.ch-nouveau { background: rgba(253, 197, 126, .1); color: var(--ld-ink); }
+html[data-ld] .tabs a.on { box-shadow: var(--ld-edge-soft); }
+/* Sport : surfaces sombres en dur → verre creusé */
+html[data-ld="sport"] .series li, html[data-ld="sport"] .pm, html[data-ld="sport"] .allure, html[data-ld="sport"] .seg button { background: var(--ld-glass-sunk); }
+html[data-ld="sport"] .rest { background: rgba(10, 12, 10, .82); -webkit-backdrop-filter: var(--ld-blur); backdrop-filter: var(--ld-blur); }
+html[data-ld="sport"] .tag-muscu { background: color-mix(in srgb, var(--ld-accent-2) 30%, transparent); } html[data-ld="sport"] .tag-course { background: color-mix(in srgb, var(--ld-accent) 30%, transparent); }
+html[data-ld] .brand { font-family: var(--ld-font-display); font-weight: 700; letter-spacing: -.02em; }

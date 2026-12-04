@@ -1,4 +1,5 @@
 /* Léon Design System · jetons communs aux 5 applis (v0.1, 03/12/2026).
+ * Couleurs : « A Dictionary of Color Combinations », Sanzo Wada (1933) : une combinaison du livre par appli (choix d'Evan du 04/12).
  * Direction : noir fumé, verre teinté dans l'esprit Liquid Glass (choix du 03/12), une couleur feutrée par domaine,
  * l'ambre réservé aux propositions de Léon en attente (toujours avec un libellé et une bordure pointillée).
  * Règles d'usage : .claude/skills/design/SKILL.md du coffre. */
@@ -22,14 +23,20 @@
   --ld-ink-3: #8a8a92;         /* tertiaire, jamais pour une information seule */
   --ld-on-ink: #0b0b0d;        /* texte posé sur un bouton clair */
   /* domaines (accents, jamais en fond plein) */
-  --ld-iut: #a9c6fb;
+  --ld-iut: #62c6bf;            /* IUT · Wada n°78 : Venice Green */
+  --ld-iut-2: #eeb480;          /* … et Pinkish Cinnamon */
   --ld-alternance: #b5d7d1;
-  --ld-academie: #d4b9ff;
-  --ld-sport: #b8dfa3;
-  --ld-cuisine: #f0a896;
+  --ld-academie: #b98bbb;       /* Académie · Wada n°344 : Aconite Violet (#a36aa5, éclairci pour le fond noir) */
+  --ld-academie-2: #fdc57e;     /* … et Cinnamon Buff */
+  --ld-sport: #87c540;          /* Sport · Wada n°32 : Night Green */
+  --ld-sport-2: #d8a37b;        /* … et Ochraceous Salmon */
+  --ld-cuisine: #f37420;        /* Alimentation · Wada n°7 : Orange */
+  --ld-cuisine-2: #b4cdc2;      /* … et Glaucous Green */
   --ld-perso: #e4e4ea;
+  --ld-cockpit: #b08fbe;        /* Cockpit · Wada n°180 : Light Mauve (#9a72aa, éclairci) */
+  --ld-cockpit-2: #fdc57e;      /* … et Cinnamon Buff (l'ambre de Léon) */
   /* statuts */
-  --ld-attente: #ffc97c;       /* proposition de Léon à valider */
+  --ld-attente: #fdc57e;       /* proposition de Léon à valider (Cinnamon Buff, Wada) */
   --ld-retard: #ff9f8a;
   --ld-ok: #9fd8a8;
   /* typographie : la police système d'Apple sur iPhone, iPad et Mac */

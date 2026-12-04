@@ -3,14 +3,12 @@
 :root {
   color-scheme: dark;
   --paper: var(--ld-bg); --grid: transparent; --ink: var(--ld-ink); --ink-2: rgba(255, 255, 255, .06); --muted: var(--ld-ink-2); --line: var(--ld-line);
-  --blue: #8fb0ff; --blue-soft: #3b4a7a; --white: var(--ld-glass);
+  --blue: var(--ld-accent); --blue-soft: #3b4a7a; --white: var(--ld-glass);
   --sage: color-mix(in srgb, var(--ld-sport) 10%, var(--ld-glass)); --lilac: color-mix(in srgb, var(--ld-academie) 10%, var(--ld-glass)); --peach: color-mix(in srgb, var(--ld-cuisine) 9%, var(--ld-glass));
   --good: var(--ld-ok); --bad: var(--ld-retard);
   --f-display: var(--ld-font-display); --f-body: var(--ld-font); --f-mono: var(--ld-font);
 }
-html, body { background: var(--ld-bg); }
-body { background-image: none; color: var(--ld-ink); font-size: 15px; -webkit-font-smoothing: antialiased; }
-body::before { content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none; background: radial-gradient(55% 45% at 85% -5%, var(--ld-bg-glow), transparent 70%), radial-gradient(45% 40% at 0% 100%, var(--ld-bg-glow-2), transparent 70%); }
+body { color: var(--ld-ink); font-size: 15px; -webkit-font-smoothing: antialiased; }
 :focus-visible { outline-color: var(--ld-attente); }
 .mono { font-variant-numeric: tabular-nums; }
 .eyebrow { text-transform: none; letter-spacing: 0; font-size: 12.5px; color: var(--ld-ink-3); }

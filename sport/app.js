@@ -11,7 +11,7 @@
  * Séance en cours (muscu) : brouillon sur l'appareil (localStorage), écrit dans le dépôt seulement à « Terminer ». */
 (function () {
   "use strict";
-  const APP_VERSION = "0.1.0";
+  const APP_VERSION = "0.2.0";
   const S = self.CockpitStore;
   const $ = (s, r) => (r || document).querySelector(s);
   const $$ = (s, r) => Array.from((r || document).querySelectorAll(s));
