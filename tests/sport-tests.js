@@ -112,6 +112,24 @@ async function until(fn, ms) { const t0 = Date.now(); while (Date.now() - t0 < (
     await page.click('#histo a[href="#seance/2026-11-25%3Acourse"]');
     check(label + " · détail d'une ancienne course : 5 km, 28:40", await until(async () => /5 km/.test(await page.textContent("#seance")) && /28:40/.test(await page.textContent("#seance"))));
     await page.screenshot({ path: path.join(SHOTS, slug + "-4-historique.png"), fullPage: true });
+    // ----- programme (planning.programme, écrit par Léon) : séance du jour détaillée et muscu préremplie -----
+    mock.external("planning.json", (d) => { d.programme = { nom: "Programme d'exemple", debut: "2026-11-30", fin: "2027-02-07", semaine: { 1: "repos", 2: "A", 3: "course", 4: "A", 5: "course", 6: "A", 0: "longue" },
+      seances: { repos: { type: "repos", titre: "Repos" }, A: { type: "muscu", titre: "Séance d'exemple", duree: 45, but: "But d'exemple.", echauffement: "Échauffement d'exemple.", exos: [{ nom: "Exo exemple un", series: 4, reps: "5", repos: 120, charge: "charge d'exemple", sans: "Variante d'exemple" }, { nom: "Exo exemple deux", series: 3, reps: "8", repos: 60 }] },
+        course: { type: "course", titre: "Course facile", distance: 5, but: "Allure facile." }, longue: { type: "course", titre: "Sortie longue", distance: 5, paliers: { "2026-12-20": 6 } } },
+      regles: ["Règle d'exemple."] }; });
+    await page.goto(BASE + "sport/#jour"); await resync();
+    check(label + " · programme : séance du jour détaillée (titre, exercices, objectif)", await until(async () => { const j = await page.textContent("#jour"); return /Séance d'exemple/.test(j) && /Exo exemple un/.test(j) && /4 × 5/.test(j) && /Ta semaine/.test(j); }));
+    check(label + " · programme : pas de défilement horizontal", await noH());
+    await page.screenshot({ path: path.join(SHOTS, slug + "-5-programme.png"), fullPage: true });
+    await page.click('#jour [data-go="muscu-hors"]');
+    check(label + " · programme : muscu préremplie (2 exercices, échauffement, objectif)", await until(async () => (await page.locator("#muscu .exo").count()) === 2 && /Échauffement d'exemple/.test(await page.textContent("#muscu")) && /Objectif 4 × 5/.test(await page.textContent("#muscu"))));
+    check(label + " · programme : répétitions par défaut = objectif (5)", (await page.inputValue("#reps-0")) === "5");
+    await page.click('[data-addser="0"]');
+    check(label + " · programme : repos propre à l'exercice (2:00)", await until(async () => /repos 2:00/.test(await page.textContent("#toast"))));
+    await page.screenshot({ path: path.join(SHOTS, slug + "-6-programme-muscu.png"), fullPage: true });
+    page.once("dialog", (d) => d.accept()); await page.click("#m-abandon");
+    await until(async () => (await page.locator("#jour .hero").count()) === 1);
+    mock.external("planning.json", (d) => { delete d.programme; });
     await ctx.close();
   }
   // ----- texte libre du raccourci (format « date;durée;distance;fc ») et Henri course -----

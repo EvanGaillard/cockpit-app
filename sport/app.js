@@ -11,7 +11,7 @@
  * Séance en cours (muscu) : brouillon sur l'appareil (localStorage), écrit dans le dépôt seulement à « Terminer ». */
 (function () {
   "use strict";
-  const APP_VERSION = "0.3.0";
+  const APP_VERSION = "0.4.0";
   const S = self.CockpitStore;
   const $ = (s, r) => (r || document).querySelector(s);
   const $$ = (s, r) => Array.from((r || document).querySelectorAll(s));
@@ -30,7 +30,22 @@
   // ---------- planning (mêmes règles que le Cockpit) ----------
   const PLAN_START = "2026-11-30", PLAN_WEEKS = 10;
   const PREVU = { 1: "repos", 2: "muscu", 3: "course", 4: "muscu", 5: "course", 6: "muscu", 0: "course" };
-  function prevu(k) { const n = Math.floor((parseKey(k) - parseKey(PLAN_START)) / 864e5); if (n < 0 || n >= PLAN_WEEKS * 7) return null; return PREVU[parseKey(k).getDay()]; }
+  function prevu(k) { const sp = seanceDu(k); if (sp) return sp.type; const n = Math.floor((parseKey(k) - parseKey(PLAN_START)) / 864e5); if (n < 0 || n >= PLAN_WEEKS * 7) return null; return PREVU[parseKey(k).getDay()]; }
+  // ---------- programme (planning.programme, écrit par Léon) : le contenu des séances ----------
+  const prog = () => { const p = P && P.programme; return p && p.seances && p.semaine ? p : null; };
+  function seanceDu(k) {
+    const p = prog(); if (!p || (p.debut && k < p.debut) || (p.fin && k > p.fin)) return null;
+    const id = p.semaine[String(parseKey(k).getDay())], s = id && p.seances[id];
+    return s && (s.type === "muscu" || s.type === "course" || s.type === "repos") ? Object.assign({ id }, s) : null;
+  }
+  function distanceDu(s, k) { let d = num(s.distance); if (s.paliers) Object.keys(s.paliers).sort().forEach((x) => { if (k >= x) d = num(s.paliers[x]); }); return d; }
+  const cible = (x) => (x.series ? x.series + " × " : "") + (x.reps || "");
+  function lastExo(nom) {
+    const n = String(nom || "").trim().toLowerCase(); let best = null, bestAt = "";
+    Object.entries(log()).forEach(([k, e]) => { if (!e || !Array.isArray(e.exos)) return; const x = e.exos.find((y) => (y.nom || "").trim().toLowerCase() === n); if (x && x.series && x.series.length && k > bestAt) { bestAt = k; best = { date: k.slice(0, 10), series: x.series }; } });
+    return best;
+  }
+  const lastTxt = (nom) => { const l = lastExo(nom); if (!l) return ""; const s = l.series[l.series.length - 1]; return "dernière fois : " + l.series.length + " × " + s.reps + (num(s.kg) ? " à " + s.kg + " kg" : ""); };
   let P = { log: {} };
   const log = () => (P && P.log) || {};
   const typeOf = (k, e) => (e && e.type) || k.split(":")[1];
@@ -82,6 +97,8 @@
     const d0 = store.get(DRAFT, null);
     if (d0 && d0.sid) { draft = d0; go("muscu"); return; }
     draft = { sid: uid(), date: date || today(), debut: new Date().toISOString(), exos: [], repos: null };
+    const sp = seanceDu(draft.date);
+    if (sp && sp.type === "muscu" && Array.isArray(sp.exos)) { draft.seance = { titre: sp.titre || "", echauffement: sp.echauffement || "", fin: sp.fin || "" }; draft.exos = sp.exos.filter((x) => x && x.nom).map((x) => ({ id: uid(), nom: String(x.nom).slice(0, 60), series: [], cible: cible(x), repos: num(x.repos) || null, charge: x.charge || "", sans: x.sans || "" })); }
     saveDraft(); go("muscu");
   }
   let audio = null;
@@ -99,16 +116,30 @@
     ({ jour: rJour, muscu: rMuscu, course: rCourse, historique: rHisto, seance: rSeance, reglages: rReglages })[view]();
   }
 
+  // contenu de la séance prévue : but, exercices avec l'objectif et la dernière fois
+  function detailSeance(sp, k) {
+    if (!sp) return "";
+    let h = sp.but ? '<p class="hint">' + esc(sp.but) + "</p>" : "";
+    if (Array.isArray(sp.exos) && sp.exos.length) h += '<ol class="plan">' + sp.exos.map((x) => { const lt = lastTxt(x.nom); return "<li><b>" + esc(x.nom) + '</b> <span class="obj">' + esc(cible(x)) + "</span>" + (x.charge || lt ? '<span class="meta">' + esc([x.charge, lt].filter(Boolean).join(" · ")) + "</span>" : "") + "</li>"; }).join("") + "</ol>";
+    if (sp.type === "muscu" && sp.duree) h += '<p class="meta">Environ ' + esc(sp.duree) + " min, échauffement compris.</p>";
+    return h;
+  }
   function rJour() {
-    const t = today(), pv = prevu(t), d0 = store.get(DRAFT, null);
+    const t = today(), pv = prevu(t), sp = seanceDu(t), d0 = store.get(DRAFT, null);
     const fait = Object.keys(log()).filter((k) => k.startsWith(t + ":") && isSport(k, log()[k]) && log()[k].done);
     let h = '<h1 class="cap">' + esc(fdate(t)) + "</h1>";
     if (d0 && d0.sid) h += '<div class="card hero"><p class="eyebrow">Séance en cours' + (d0.date !== t ? " · commencée " + esc(fshort(d0.date)) : "") + '</p><h2>Muscu · ' + d0.exos.length + " exercice" + (d0.exos.length > 1 ? "s" : "") + '</h2><a class="btn big primary" href="#muscu" id="j-reprendre">Reprendre la séance</a>' + (d0.date !== t ? '<button class="btn" type="button" id="j-jeter">Jeter cette ancienne séance</button>' : "") + "</div>";
-    else if (pv === "muscu") h += '<div class="card hero"><p class="eyebrow">Séance prévue</p><h2>Muscu</h2>' + (fait.some((k) => typeOf(k) === "muscu") ? '<p class="ok">✓ Faite aujourd\'hui</p>' : '<button class="btn big primary" type="button" data-go="muscu">Commencer la muscu</button>') + "</div>";
-    else if (pv === "course") h += '<div class="card hero"><p class="eyebrow">Séance prévue</p><h2>Course</h2>' + (fait.some((k) => typeOf(k) === "course") ? '<p class="ok">✓ Faite aujourd\'hui</p>' : '<button class="btn big primary" type="button" data-go="course">Enregistrer la course</button>') + "</div>";
-    else h += '<div class="card hero"><p class="eyebrow">' + (pv === "repos" ? "Lundi : repos" : t < PLAN_START ? "Le programme commence le 30 novembre" : "Pas de séance prévue") + "</p><h2>" + (pv === "repos" ? "Récupération" : "Séance libre") + "</h2></div>";
+    else if (pv === "muscu") h += '<div class="card hero"><p class="eyebrow">Séance prévue</p><h2>Muscu' + (sp && sp.titre ? " · " + esc(sp.titre) : "") + "</h2>" + detailSeance(sp, t) + (fait.some((k) => typeOf(k) === "muscu") ? '<p class="ok">✓ Faite aujourd\'hui</p>' : '<button class="btn big primary" type="button" data-go="muscu">Commencer la muscu</button>') + "</div>";
+    else if (pv === "course") h += '<div class="card hero"><p class="eyebrow">Séance prévue</p><h2>' + (sp ? esc(sp.titre || "Course") + (distanceDu(sp, t) ? " · " + esc(String(distanceDu(sp, t)).replace(".", ",")) + " km" : "") : "Course") + "</h2>" + detailSeance(sp, t) + (fait.some((k) => typeOf(k) === "course") ? '<p class="ok">✓ Faite aujourd\'hui</p>' : '<button class="btn big primary" type="button" data-go="course">Enregistrer la course</button>') + "</div>";
+    else h += '<div class="card hero"><p class="eyebrow">' + (pv === "repos" && sp ? "Repos" : pv === "repos" ? "Lundi : repos" : t < PLAN_START ? "Le programme commence le 30 novembre" : "Pas de séance prévue") + "</p><h2>" + (pv === "repos" ? "Récupération" : "Séance libre") + "</h2>" + (sp && sp.but ? '<p class="hint">' + esc(sp.but) + "</p>" : "") + "</div>";
     h += '<div class="card"><p class="eyebrow">Hors planning</p><div class="row"><button class="btn big" type="button" data-go="muscu-hors">Muscu</button><button class="btn big" type="button" data-go="course-hors">Course</button></div></div>';
     if (fait.length) h += '<div class="card"><p class="eyebrow">Aujourd\'hui</p>' + fait.map(lineHtml).join("") + "</div>";
+    const pg = prog();
+    if (pg) {
+      const jours = [1, 2, 3, 4, 5, 6, 0], noms = ["Dim.", "Lun.", "Mar.", "Mer.", "Jeu.", "Ven.", "Sam."], dw = parseKey(t).getDay();
+      h += '<div class="card"><p class="eyebrow">Ta semaine' + (pg.nom ? " · " + esc(pg.nom) : "") + '</p><ul class="semaine">' + jours.map((j) => { const s = pg.seances[pg.semaine[String(j)]]; return '<li' + (j === dw ? ' class="auj"' : "") + "><b>" + noms[j] + "</b><span>" + esc(s ? s.titre || "" : "—") + (s && s.type === "muscu" && s.duree ? ' <i class="meta">' + esc(s.duree) + " min</i>" : "") + "</span></li>"; }).join("") + "</ul>" +
+        (Array.isArray(pg.regles) && pg.regles.length ? '<details class="regles"><summary>Règles de progression</summary><ul>' + pg.regles.map((r) => "<li>" + esc(r) + "</li>").join("") + "</ul></details>" : "") + "</div>";
+    }
     $("#jour").innerHTML = h;
     const jt = $("#j-jeter"); if (jt) jt.addEventListener("click", () => { if (!confirm("Jeter la séance commencée " + fshort(d0.date) + " ?")) return; store.del(DRAFT); draft = null; rJour(); });
     $$("#jour [data-go]").forEach((b) => b.addEventListener("click", () => { const g = b.dataset.go; if (g.startsWith("muscu")) startMuscu(today()); else { courseSid = null; go("course"); } }));
@@ -118,16 +149,19 @@
     if (!draft) draft = store.get(DRAFT, null);
     if (!draft) { $("#muscu").innerHTML = '<p class="empty">Pas de séance en cours. <a href="#jour">Retour</a></p>'; return; }
     const noms = Array.from(new Set(Object.values(log()).flatMap((e) => (e && Array.isArray(e.exos) ? e.exos.map((x) => x.nom) : [])))).slice(0, 40);
-    let h = '<div class="mhead"><h1>Muscu</h1><span class="chrono" id="m-chrono"></span></div>';
+    let h = '<div class="mhead"><h1>Muscu' + (draft.seance && draft.seance.titre ? " · " + esc(draft.seance.titre) : "") + '</h1><span class="chrono" id="m-chrono"></span></div>';
+    if (draft.seance && draft.seance.echauffement && !draft.exos.some((x) => x.series.length)) h += '<div class="card"><p class="eyebrow">Échauffement</p><p class="hint">' + esc(draft.seance.echauffement) + "</p></div>";
     h += draft.exos.map((x, i) => {
-      const last = x.series[x.series.length - 1] || { reps: 10, kg: 20 };
+      const prev = lastExo(x.nom), last = x.series[x.series.length - 1] || (prev && prev.series[prev.series.length - 1]) || { reps: parseInt(x.cible && x.cible.split("×").pop(), 10) || 10, kg: 0 };
       return '<div class="card exo" data-i="' + i + '"><div class="exo-top"><h2>' + esc(x.nom) + '</h2><button class="lnk" type="button" data-delexo="' + i + '" aria-label="Retirer ' + esc(x.nom) + '">Retirer</button></div>' +
+        (x.cible ? '<p class="meta obj-l">Objectif ' + esc(x.cible) + (x.repos ? " · repos " + esc(mmss(x.repos)) : "") + (x.charge ? " · " + esc(x.charge) : "") + "</p>" : "") + (x.sans ? '<p class="meta">Sans matériel : ' + esc(x.sans) + "</p>" : "") + (prev && !x.series.length ? '<p class="meta">' + esc(lastTxt(x.nom)) + "</p>" : "") +
         (x.series.length ? '<ol class="series">' + x.series.map((s, j) => '<li><span class="sn">' + (j + 1) + '</span><b>' + esc(s.reps) + " × " + esc(s.kg) + ' kg</b><button class="lnk" type="button" data-delser="' + i + ":" + j + '" aria-label="Supprimer la série ' + (j + 1) + '">✕</button></li>').join("") + "</ol>" : '<p class="hint">Pas encore de série.</p>') +
         '<div class="saisie"><div class="step"><span>Répétitions</span><div class="ctl"><button type="button" class="pm" data-step="reps:-1:' + i + '" aria-label="Moins une répétition">−</button><input inputmode="numeric" id="reps-' + i + '" value="' + esc(last.reps) + '" aria-label="Répétitions"><button type="button" class="pm" data-step="reps:1:' + i + '" aria-label="Plus une répétition">+</button></div></div>' +
         '<div class="step"><span>Charge (kg)</span><div class="ctl"><button type="button" class="pm" data-step="kg:-2.5:' + i + '" aria-label="Moins 2,5 kg">−</button><input inputmode="decimal" id="kg-' + i + '" value="' + esc(last.kg) + '" aria-label="Charge en kg"><button type="button" class="pm" data-step="kg:2.5:' + i + '" aria-label="Plus 2,5 kg">+</button></div></div></div>' +
         '<button class="btn big primary" type="button" data-addser="' + i + '">+ Série ' + (x.series.length + 1) + "</button></div>";
     }).join("");
     h += '<form class="card" id="m-exo"><label for="m-nom">Nouvel exercice</label><input id="m-nom" list="m-noms" maxlength="60" placeholder="Ex. développé couché" autocomplete="off"><datalist id="m-noms">' + noms.map((n) => '<option value="' + esc(n) + '">').join("") + '</datalist><button class="btn big" type="submit">Ajouter l\'exercice</button></form>';
+    if (draft.seance && draft.seance.fin) h += '<div class="card"><p class="eyebrow">Pour finir</p><p class="hint">' + esc(draft.seance.fin) + "</p></div>";
     h += '<div class="card" id="m-fin"><button class="btn big" type="button" id="m-terminer">Terminer la séance</button><button class="lnk" type="button" id="m-abandon">Abandonner la séance (rien n\'est enregistré)</button></div>';
     h += '<div class="rest" id="m-rest" hidden><div><span class="eyebrow">Repos</span><span class="rest-t" id="m-rest-t" aria-live="polite">0:00</span></div><div class="row"><button class="btn" type="button" data-rest="-15">−15 s</button><button class="btn" type="button" data-rest="15">+15 s</button><button class="btn" type="button" data-rest="stop">Passer</button></div></div>';
     $("#muscu").innerHTML = h;
@@ -136,7 +170,7 @@
       const i = Number(b.dataset.addser), reps = Math.round(num($("#reps-" + i).value) || 0), kg = num($("#kg-" + i).value) || 0;
       if (!reps) { toast("Indique le nombre de répétitions"); return; }
       unlockAudio();
-      draft.exos[i].series.push({ id: uid(), reps, kg }); saveDraft(); startRest(reposDef()); rMuscu(); toast("Série enregistrée · repos " + mmss(reposDef()));
+      const rp = draft.exos[i].repos || reposDef(); draft.exos[i].series.push({ id: uid(), reps, kg }); saveDraft(); startRest(rp); rMuscu(); toast("Série enregistrée · repos " + mmss(rp));
     }));
     $$("#muscu [data-delser]").forEach((b) => b.addEventListener("click", () => { const [i, j] = b.dataset.delser.split(":").map(Number); draft.exos[i].series.splice(j, 1); saveDraft(); rMuscu(); }));
     $$("#muscu [data-delexo]").forEach((b) => b.addEventListener("click", () => { const i = Number(b.dataset.delexo); if (draft.exos[i].series.length && !confirm("Retirer " + draft.exos[i].nom + " et ses séries ?")) return; draft.exos.splice(i, 1); saveDraft(); rMuscu(); }));
@@ -164,7 +198,7 @@
   }
   function finishMuscu(r, douleur, note) {
     const d = draft, fin = new Date(), duree = Math.min(300, Math.max(1, Math.round((fin - new Date(d.debut)) / 60000)));
-    const exos = d.exos.filter((x) => x.series.length);
+    const exos = d.exos.filter((x) => x.series.length).map((x) => ({ id: x.id, nom: x.nom, series: x.series }));
     const conseils = henriMuscu(exos, douleur);
     const entry = { done: true, type: "muscu", sid: d.sid, source: "sport", date: d.date, r: r || null, a: String(duree), b: exos.map((x) => x.nom).join(", ").slice(0, 80), note: note.slice(0, 600), at: fin.toISOString(), debut: d.debut, fin: fin.toISOString(), duree, exos };
     if (douleur) entry.douleur = true;

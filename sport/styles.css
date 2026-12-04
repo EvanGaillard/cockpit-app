@@ -91,3 +91,18 @@ a { color: var(--accent); }
 #m-abandon { justify-self: center; }
 .brandrow { display: flex; align-items: baseline; gap: 12px; }
 .back { font-size: 14px; font-weight: 700; color: var(--accent); text-decoration: none; }
+/* programme : la séance prévue et la semaine */
+.plan { list-style: none; margin: 4px 0 0; padding: 0; display: grid; gap: 8px; counter-reset: p; }
+.plan li { counter-increment: p; display: grid; grid-template-columns: 26px 1fr auto; gap: 2px 8px; align-items: baseline; padding: 8px 0; border-top: 1px solid var(--line); }
+.plan li:first-child { border-top: 0; }
+.plan li::before { content: counter(p); grid-row: span 2; font-weight: 700; color: var(--muted); font-variant-numeric: tabular-nums; }
+.plan li b { overflow-wrap: anywhere; }
+.plan .obj { font-weight: 700; font-variant-numeric: tabular-nums; color: var(--accent); white-space: nowrap; }
+.plan .meta { grid-column: 2 / -1; }
+.obj-l { color: var(--accent); }
+.semaine { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.semaine li { display: grid; grid-template-columns: 52px 1fr; gap: 8px; padding: 7px 10px; border-radius: 10px; }
+.semaine li.auj { background: color-mix(in srgb, var(--accent) 18%, transparent); }
+.semaine li b { color: var(--muted); font-weight: 600; } .semaine li.auj b { color: var(--ink); }
+.regles summary { cursor: pointer; font-weight: 600; min-height: 44px; display: flex; align-items: center; }
+.regles ul { margin: 0; padding-left: 18px; display: grid; gap: 6px; color: var(--muted); font-size: 15px; }
