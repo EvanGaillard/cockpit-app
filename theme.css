@@ -90,3 +90,97 @@ body { color: var(--ld-ink); font-size: 15px; -webkit-font-smoothing: antialiase
 .obj .types button[aria-pressed="true"], .obj.t-sport .types button[aria-pressed="true"] { background: var(--ld-ink); border-color: var(--ld-ink); color: var(--ld-on-ink); }
 .bigdate { font-weight: 700; letter-spacing: -.035em; }
 .datet .greet b { font-weight: 650; }
+
+/* ---------- Accueil simple (1.3.0, demande d'Evan du 09/12) : carte du haut, objectif en une ligne, barre du bas à 5 boutons ---------- */
+/* carte du haut : jour, heure, synchro et accès aux applis */
+.hero { gap: 14px; }
+.hero-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+.hero-date { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.hero-date #bigdate { font-size: var(--ld-t-l); font-weight: 650; line-height: 1.2; }
+.hero-right { display: flex; flex-direction: column; align-items: flex-end; gap: 8px; flex: none; }
+.clock { font-size: 44px; font-weight: 700; letter-spacing: -.03em; line-height: 1; font-variant-numeric: tabular-nums; }
+.hero .synclink { font-family: var(--ld-font); font-size: 12.5px; background: var(--ld-glass-sunk); border: 1px solid var(--ld-line-strong); color: var(--ld-ink-2); min-height: 44px; }
+.appbar { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
+.appl { --c: var(--ld-perso); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; min-height: 68px; padding: 8px 4px; border-radius: var(--ld-r-card); background: var(--ld-glass-sunk); border: 1px solid var(--ld-line) !important; color: var(--ld-ink); text-decoration: none; font-size: 13px; font-weight: 600; text-align: center; min-width: 0; }
+.appl span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.appl svg { color: var(--c); }
+.appl:hover { background: rgba(255, 255, 255, .07); }
+.appl.a-iut { --c: var(--ld-iut); } .appl.a-acad, .appl.a-philo { --c: var(--ld-academie); } .appl.a-sport { --c: var(--ld-sport); } .appl.a-repas { --c: var(--ld-cuisine); }
+
+/* objectif du jour en une ligne */
+.obj { flex-direction: row; align-items: center; gap: 12px; padding: 12px 14px 12px 16px; }
+.obj .oic { width: 26px; height: 26px; flex: none; color: var(--c); }
+.obj .oic svg { width: 100%; height: 100%; display: block; }
+.obj .otxt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.obj .oline { font-size: var(--ld-t-m); line-height: 1.3; overflow-wrap: anywhere; }
+.obj .oline b { color: var(--c); font-weight: 700; }
+.obj .osel { flex: none; width: auto; min-height: 44px; padding: 0 10px; border-radius: var(--ld-r-control); }
+
+/* rituel : deux colonnes au plus, brief court */
+.ritual .cols { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.ritual .brief { max-height: none; overflow: visible; }
+.bmore summary { cursor: pointer; color: var(--ld-ink-2); font-size: 13.5px; min-height: 44px; display: flex; align-items: center; }
+
+/* habitudes et humeur : le seul endroit où on note l'humeur */
+.habmood #hab-today { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 0 16px; }
+.habmood .hab { min-height: 44px; }
+.habmood .moods { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 24px; margin-top: 4px; }
+.habmood .lv, .ritual .lv { min-height: 44px; }
+
+/* planning du jour : échéances et séances sans heure */
+.fdue { display: grid; gap: 6px; margin-top: 12px; }
+.fdue ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.fdue li { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 8px 12px; border-radius: var(--ld-r-card); background: var(--ld-glass-sunk); border: 1px solid var(--ld-line) !important; }
+.fdue li .tm { font-size: var(--ld-t-xs); color: var(--ld-ink-2); min-width: 78px; font-variant-numeric: tabular-nums; }
+.fdue li.late .tm { color: var(--ld-retard); }
+.fdue li.ok .t { text-decoration: line-through; color: var(--ld-ink-2); }
+.fdue li .t { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.dom { --c: var(--ld-perso); font-size: 12.5px; color: var(--c); text-decoration: none; border: 1px solid color-mix(in srgb, var(--c) 50%, transparent) !important; border-radius: var(--ld-r-pill); padding: 0 14px; min-height: 44px; display: inline-flex; align-items: center; }
+.dom.d-ecole { --c: var(--ld-iut); } .dom.d-philo { --c: var(--ld-academie); } .dom.d-sport { --c: var(--ld-sport); }
+
+/* détail d'une tâche (◷) */
+.row .tdetail { grid-column: 1 / -1; display: grid; gap: 10px; padding-left: 30px; }
+.row .tdetail .when { padding-left: 0; }
+.ailleurs-n { margin-top: 10px; }
+.ailleurs-n a, #ailleurs .grp a { color: var(--ld-ink); }
+
+/* planning de la semaine, croisé */
+.day .it.pi { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 6px; align-items: baseline; padding-left: 6px; border-left: 2px solid var(--c, var(--ld-line-strong)) !important; }
+.day .it.pi .tm { font-size: 11.5px; color: var(--ld-ink-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.day .it.c-iut { --c: var(--ld-iut); } .day .it.c-sport { --c: var(--ld-sport); } .day .it.c-philo { --c: var(--ld-academie); } .day .it.c-prop { --c: var(--ld-attente); }
+.day .it.c-repos { --c: var(--ld-alternance); } .day .it.c-projet { --c: var(--ld-perso); } .day .it.late .tm { color: var(--ld-retard); }
+.day.today { background: color-mix(in srgb, var(--ld-cockpit) 14%, var(--ld-glass)); color: var(--ld-ink); box-shadow: var(--ld-edge); }
+
+/* navigation : même ordre partout. Ordinateur : la colonne montre aussi le contenu de « Plus » */
+.more-btn { display: none; }
+.more { display: flex; flex-direction: column; gap: 6px; margin-top: 14px; }
+.more-h { padding: 0 10px; }
+.rail .nav { display: flex; flex-direction: column; gap: 6px; }
+@media (max-width: 860px) {
+  .rail { justify-content: space-around; padding-top: 6px; }
+  .rail .nav { display: contents; }
+  .nav a, .more-btn { width: 64px; height: 56px; flex-direction: column; gap: 3px; justify-content: center; align-items: center; padding: 0; border-radius: 14px; position: relative; color: var(--ld-ink-2); }
+  .nav .lbl { display: block; font-size: 11px; font-weight: 600; line-height: 1; }
+  .nav a[aria-current="page"], .more-btn.cur, .more-btn[aria-expanded="true"] { background: rgba(255, 255, 255, .1); color: var(--ld-ink); }
+  .more-btn { display: flex; background: none; border: 0; font: inherit; cursor: pointer; }
+  .more-btn .badge { position: absolute; top: 4px; right: 10px; margin: 0; }
+  .nav .plus { width: 64px; height: 56px; border-radius: 16px; background: var(--ld-ink); color: var(--ld-on-ink); border: 0; }
+  .nav .plus .lbl { color: var(--ld-on-ink); }
+  .more { display: none; position: fixed; z-index: 30; right: max(12px, env(safe-area-inset-right, 0px)); bottom: calc(84px + env(safe-area-inset-bottom, 0px)); width: min(240px, calc(100vw - 24px)); margin: 0; padding: 8px; gap: 2px;
+    background: #1c1c20; -webkit-backdrop-filter: var(--ld-blur); backdrop-filter: var(--ld-blur); border: 1px solid var(--ld-line-strong); border-radius: var(--ld-r-panel); box-shadow: var(--ld-edge); }
+  .more.open { display: flex; }
+  .more-h { padding: 6px 12px 4px; }
+  .more a { width: auto; height: 48px; flex-direction: row; justify-content: flex-start; gap: 12px; padding: 0 12px; color: var(--ld-ink); }
+  .more a .lbl { font-size: 15px; font-weight: 500; }
+  .more a .badge { position: static; margin-left: auto; }
+  .clock { font-size: 38px; }
+  .appbar { gap: 6px; }
+  .appl { font-size: 12px; min-height: 64px; }
+  .habmood .moods { grid-template-columns: minmax(0, 1fr); }
+  .ritual .cols { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 380px) { .appl span { font-size: 11px; } }
+.ritual .btn, .habmood .btn, #planj .btn { min-height: 44px; }
+@media (min-width: 861px) { .nav a { min-height: 44px; } }
+@media (max-width: 700px) { .fblk.libre { display: none; } } /* téléphone : les trous de la journée se lisent sans bloc « Libre » */
+@media (max-width: 480px) { .appl { font-size: 11px; gap: 5px; } .appl span { overflow: visible; text-overflow: clip; letter-spacing: -.01em; } .obj .osel { max-width: 104px; } }

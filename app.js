@@ -97,12 +97,17 @@
   const isDone = (hid, k) => (state.habitLog[k] || []).includes(hid);
   function streak(hid) { let d = today(); if (!isDone(hid, keyOf(d))) d = addDays(d, -1); let n = 0; while (isDone(hid, keyOf(d)) && n < 1000) { n++; d = addDays(d, -1); } return n; }
   function urg(t, tk) { return t.due && t.due < tk ? 0 : t.due === tk ? 1 : 2; }
-  function openSorted() {
+  // Domaine d'une tâche (domaines.js) : philo, sport et école vivent dans leur appli ; le Cockpit ne les liste plus,
+  // seul le planning les croise toutes. Filtre d'affichage seulement : aucune donnée n'est modifiée.
+  const DOM = window.CockpitDomaines;
+  const domT = (t) => DOM.domaineTache(t, state.goals);
+  const inCockpit = (t) => !domT(t);
+  const stepInCockpit = (g, st) => !DOM.domaineEtape(g, st);
+  function openSorted() { return openAll().filter(inCockpit); }
+  function openAll() {
     const tk = keyOf(today());
     return state.tasks.filter((t) => !t.done).sort((a, b) => (urg(a, tk) - urg(b, tk)) || ((b.doing ? 1 : 0) - (a.doing ? 1 : 0)) || ((PRIO[a.prio] ?? 1) - (PRIO[b.prio] ?? 1)) || ((a.due || "9999") < (b.due || "9999") ? -1 : (a.due || "9999") > (b.due || "9999") ? 1 : 0));
   }
-  const skipped = new Set();
-  function focusTask() { const o = openSorted(), d = todayPlan(), planned = new Set((d.plan || []).filter((r) => r.startsWith("t:")).map((r) => r.slice(2))); return o.find((t) => planned.has(t.id) && !skipped.has(t.id)) || o.find((t) => t.doing && !skipped.has(t.id)) || o.find((t) => isTodayish(t) && whenOf(t) === "today" && !skipped.has(t.id)) || o.find((t) => isTodayish(t) && !skipped.has(t.id)) || o.find((t) => !skipped.has(t.id) && whenOf(t) !== "someday" && whenOf(t) !== "upcoming") || o[0] || null; }
   const stepPct = (st) => Math.round((st.filter((x) => x.done).length / st.length) * 100);
   function weekCounts(n) {
     const m0 = monday(today()), out = [];
@@ -160,24 +165,34 @@
     document.body.dataset.view = view;
     VIEWS.forEach((n) => ($("v-" + n).hidden = n !== view));
     document.querySelectorAll(".nav a").forEach((a) => { if (a.dataset.v === view) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); });
+    $("more-btn").classList.toggle("cur", MORE.includes(view));
+    setMore(false);
     render();
   }
+  // Barre du bas : Accueil · Tâches · Capturer · Planning · Plus. « Plus » ouvre Projets, Idées, Équipe et Réglages.
+  const MORE = ["projets", "notes", "equipe", "reglages"];
+  function setMore(open) { $("more").classList.toggle("open", open); $("more-btn").setAttribute("aria-expanded", open ? "true" : "false"); }
+  $("more-btn").addEventListener("click", (e) => { e.stopPropagation(); setMore(!$("more").classList.contains("open")); if ($("more").classList.contains("open")) { const a = $("more").querySelector("a"); if (a) a.focus(); } });
+  document.addEventListener("click", (e) => { if ($("more").classList.contains("open") && !e.target.closest("#more")) setMore(false); });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && $("more").classList.contains("open")) { setMore(false); $("more-btn").focus(); } });
+  $("more").addEventListener("click", (e) => { if (e.target.closest("a")) setMore(false); });
 
   function render() {
     renderRitual(); renderObjectif(); renderToday(); renderPlanj(); renderTasks(); renderWeek(); renderEdt(); renderProjects(); renderNotes(); renderEquipe(); renderGoalSelect(); if (view === "reglages") renderSettings();
   }
 
   // ---------- Aujourd'hui ----------
+  function renderClock() {
+    const n = new Date(), c = $("clock");
+    c.textContent = pad(n.getHours()) + ":" + pad(n.getMinutes());
+    c.setAttribute("datetime", n.toISOString().slice(0, 16));
+  }
   function renderToday() {
     const t0 = today(), tk = keyOf(t0);
-    $("bigdate").replaceChildren(JOURS_C[t0.getDay()], h("br"), String(t0.getDate()));
-    const hr = new Date().getHours();
-    const iso = isoWeek(t0);
-    $("weekl").textContent = "Semaine " + iso + " · " + MOIS_L[t0.getMonth()];
-    const open = openSorted();
-    const late = open.filter((t) => t.due && t.due < tk).length;
-    $("greet").replaceChildren((hr < 18 ? "Bonjour Evan." : "Bonsoir Evan."), h("br"), !open.length ? "Rien d'urgent. Profite." : late ? "Une seule chose compte." : open.length + " chose" + (open.length > 1 ? "s" : "") + " au programme.");
-    renderFocus();
+    const J = JOURS_LONG[t0.getDay()];
+    $("bigdate").textContent = J.charAt(0).toUpperCase() + J.slice(1) + " " + t0.getDate() + " " + MOIS_L[t0.getMonth()];
+    $("weekl").textContent = "Semaine " + isoWeek(t0) + (planWeekOf(t0) ? " · programme S" + planWeekOf(t0) + "/" + PLAN_WEEKS : "");
+    renderClock();
     // habits
     const hb = $("hab-today"); hb.replaceChildren();
     state.habits.forEach((x) => {
@@ -186,35 +201,9 @@
     });
     if (!state.habits.length) hb.append(h("div", { class: "empty", text: loaded ? "Aucune habitude. Ajoute-en une depuis la vue Semaine." : "Chargement…" }));
     $("hab-n").textContent = state.habits.filter((x) => isDone(x.id, tk)).length + "/" + state.habits.length;
-    // mood
-    const bars = $("mood-bars"); bars.replaceChildren();
-    const ms = [];
-    for (let i = 9; i >= 0; i--) { const e = state.mood[keyOf(addDays(t0, -i))]; const v = e && e.m; if (v) ms.push(v); bars.append(h("span", { class: !v ? "none" : v >= 4 ? "hi" : "", style: "height:" + (v ? v * 20 : 0) + "%" })); }
-    $("mood-avg").textContent = ms.length ? "moy. " + (ms.reduce((a, b) => a + b, 0) / ms.length).toFixed(1).replace(".", ",") : "pas encore noté";
-    const e = state.mood[tk] || {};
-    const scale = (id, field, label) => { const el = $(id); el.replaceChildren(h("span", { class: "l", text: label })); for (let v = 1; v <= 5; v++) el.append(h("button", { class: "lv" + (e[field] === v ? " on" : ""), type: "button", "aria-pressed": e[field] === v ? "true" : "false", "aria-label": label + " " + v + " sur 5", text: v, onclick: () => setMood(field, v) })); };
-    scale("sc-m", "m", "Humeur"); scale("sc-e", "e", "Énergie");
-    // next list
-    const f = focusTask();
-    const planned = new Set((todayPlan().plan || []).filter((r) => r.startsWith("t:")).map((r) => r.slice(2)));
-    const rest = open.filter((t) => (!f || t.id !== f.id) && (isTodayish(t) || planned.has(t.id)));
-    const day = rest.filter((t) => whenOf(t) !== "evening"), eve = rest.filter((t) => whenOf(t) === "evening");
-    const L = $("next-list"); L.replaceChildren(...day.map(taskRow));
-    if (eve.length) L.append(h("li", { class: "grp", text: "Ce soir" }), ...eve.map(taskRow));
-    if (!rest.length) {
-      const nIn = open.filter((t) => whenOf(t) === "inbox").length, nAny = open.filter((t) => whenOf(t) === "anytime").length;
-      L.append(h("li", { class: "empty" }, open.length ? "Rien d'autre de prévu aujourd'hui. " : loaded ? "Aucune tâche ouverte. Ajoute-en une ci-dessous." : "Chargement…",
-        nAny ? h("a", { href: "#taches", text: "Piocher dans À tout moment (" + nAny + ")", onclick: () => { tkTab = "anytime"; } }) : null,
-        nAny && nIn ? " · " : null,
-        nIn ? h("a", { href: "#taches", text: "Trier la boîte (" + nIn + ")", onclick: () => { tkTab = "inbox"; } }) : null));
-    }
-    const wk = weekCounts(1)[0].count;
-    $("next-meta").textContent = rest.length + " prévue" + (rest.length > 1 ? "s" : "") + " · " + wk + " faite" + (wk > 1 ? "s" : "") + " cette semaine";
-    // projects mini
-    const pm = $("prj-mini"); pm.replaceChildren();
-    state.goals.slice().sort((a, b) => (b.progress || 0) - (a.progress || 0)).slice(0, 4).forEach((g) => pm.append(h("div", { class: "prj" }, h("div", { class: "top" }, h("span", { text: g.title }), h("span", { class: "mono", text: (g.progress || 0) + "%" })), h("div", { class: "pbar" }, h("i", { style: "width:" + (g.progress || 0) + "%" })))));
-    if (!state.goals.length) pm.append(h("div", { class: "empty", text: "Aucun projet." }));
-
+    // humeur et énergie : la seule saisie de l'accueil (les rituels n'en ont plus)
+    $("sc-m").replaceChildren(...moodRow("Humeur", "m").childNodes);
+    $("sc-e").replaceChildren(...moodRow("Énergie", "e").childNodes);
   }
   // ---------- Frise du jour (accueil, Léon Design System) ----------
   // Sources : horaire habituel de travail, document iut (emploi du temps), programme de 10 semaines, menu de la semaine (perso.cuisine).
@@ -247,7 +236,7 @@
     const tk = keyOf(d), dow = d.getDay(), out = [], cours = iutDuJour(tk);
     out.push(...cours);
     if (!cours.length && dow >= 1 && dow <= 5) out.push({ d: mn("08:00"), f: mn("17:30"), t: "Travail", src: "Horaire habituel", c: C_.travail, fixe: true });
-    (planBlocks(d) || []).forEach((b) => { if (!b.time || b.type === "projet") return; const s0 = mn(b.time); out.push({ d: s0, f: s0 + (b.dur || 60), t: b.label + (b.type === "philo" && b.sub ? " · " + b.sub : ""), src: b.type === "sport" ? "Sport · programme" : "Académie · philo", c: b.type === "sport" ? C_.sport : C_.philo, href: b.type === "sport" ? "sport/" : "academie/" }); });
+    (planBlocks(d) || []).forEach((b) => { if (!b.time || b.type === "projet") return; const s0 = mn(b.time); out.push({ d: s0, f: s0 + (b.dur || 60), t: b.label + (b.type === "philo" && b.sub ? " · " + b.sub : ""), src: b.type === "sport" ? "Sport · programme" + (b.log && b.log.done ? " · fait" : "") : "Philo · Académie", c: b.type === "sport" ? C_.sport : C_.philo, href: b.type === "sport" ? "sport/" : DOM.APPLI.philo }); });
     const rep = repasDuJour(d);
     if (rep) { let s0 = mn("20:00"); const busy = (m) => out.some((b) => b.d <= m && b.f > m); while (busy(s0) && s0 < mn("21:30")) s0 += 30; out.push({ d: s0, f: s0 + 30, t: rep, src: "Repas · menu de la semaine", c: C_.repas, href: "cuisine/" }); }
     return out.sort((a, b) => a.d - b.d);
@@ -293,7 +282,7 @@
     if (NOW >= S && NOW <= E) fr.append(h("div", { class: "fnow", style: "left:" + x(NOW) + "%" }, h("span", { text: frH(NOW) })));
     const hours = h("div", { class: "hours", "aria-hidden": "true" }); for (let hh = S / 60; hh < 24; hh++) hours.append(h("span", { style: "left:" + x(hh * 60) + "%", text: hh + " h" })); fr.append(hours);
     const used = new Set(blocs.map((b) => b.c)); if (P) used.add(C_.prop);
-    const legend = h("div", { class: "flegend" }, ...[[C_.travail, "Travail"], [C_.iut, "IUT"], [C_.sport, "Sport"], [C_.repas, "Repas"], [C_.philo, "Académie"], [C_.prop, "Proposé par Léon"]].filter(([c]) => used.has(c)).map(([c, l]) => h("span", {}, h("i", { style: "--c:" + c }), l)));
+    const legend = h("div", { class: "flegend" }, ...[[C_.travail, "Travail"], [C_.iut, "IUT"], [C_.sport, "Sport"], [C_.repas, "Repas"], [C_.philo, "Philo"], [C_.prop, "Proposé par Léon"]].filter(([c]) => used.has(c)).map(([c, l]) => h("span", {}, h("i", { style: "--c:" + c }), l)));
     const sub = (enCours ? "En cours : " + enCours.t + " jusqu'à " + frH(enCours.f) : "") + (ens ? (enCours ? " · ensuite " : "Ensuite : ") + ens.t + " à " + frH(ens.d) : enCours ? "" : "Plus rien de prévu aujourd'hui");
     const kids = [h("div", { class: "th" }, h("h2", { id: "h-planj", text: "Planning" })), h("p", { class: "sub", text: sub }), band];
     if (P) {
@@ -306,50 +295,17 @@
           h("button", { class: "btn", type: "button", text: "Refuser", onclick: () => { const o = creneaux(); o.refus.push(t.id); o.decale = 0; setCreneaux(o); render(); } }))));
     }
     kids.push(fr, legend);
+    // séances du jour sans heure (course : heure libre) : elles se voient, même hors de la frise
+    const libres = (planBlocks(d0) || []).filter((b) => !b.time && (b.type === "sport" || b.type === "philo"));
+    if (libres.length) kids.push(h("div", { class: "fdue" }, h("span", { class: "eyebrow", text: "À caler aujourd'hui" }), h("ul", {}, ...libres.map((b) => h("li", { class: b.log && b.log.done ? "ok" : "" }, h("span", { class: "tm", text: b.log && b.log.done ? "fait" : "heure libre" }), h("span", { class: "t", text: b.label + (b.dur ? " · " + durL(b.dur) : "") }), h("a", { class: "dom d-" + b.type, href: b.type === "sport" ? "sport/" : DOM.APPLI.philo, text: b.type === "sport" ? "Sport" : "Philo" }))))));
+    // échéances du jour (toutes les applis : le planning croise tout), sans doublon avec un créneau déjà posé
+    const posees = new Set(Object.keys(cr.ok).concat(P ? [P.t.id] : []));
+    const ech = openAll().filter((t) => t.due && t.due <= tk && !posees.has(t.id));
+    if (ech.length) kids.push(h("div", { class: "fdue" }, h("span", { class: "eyebrow", text: "Échéances" }), h("ul", {}, ...ech.slice(0, 6).map((t) => { const d = domT(t); return h("li", { class: t.due < tk ? "late" : "" }, h("span", { class: "tm", text: t.due < tk ? "en retard" : "aujourd'hui" }), h("span", { class: "t", text: t.title }), d ? h("a", { class: "dom d-" + d, href: DOM.APPLI[d], text: DOM.LIBELLE[d] }) : null); }), ech.length > 6 ? h("li", { class: "hint", text: "et " + (ech.length - 6) + " autre" + (ech.length > 7 ? "s" : "") }) : null)));
     el.replaceChildren(...kids);
   }
 
   function isoWeek(d) { const x = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate())); const day = x.getUTCDay() || 7; x.setUTCDate(x.getUTCDate() + 4 - day); const y0 = new Date(Date.UTC(x.getUTCFullYear(), 0, 1)); return Math.ceil(((x - y0) / 864e5 + 1) / 7); }
-
-  function renderFocus() {
-    const box = $("focus"), t = focusTask(), tk = keyOf(today());
-    if (!t) {
-      box.replaceChildren(h("div", { class: "fh" }, h("span", { class: "eyebrow", text: "Maintenant" })),
-        h("div", { class: "ftitle", id: "f-title", text: loaded ? "Rien d'urgent." : "Chargement…" }),
-        h("div", { class: "fmeta", text: loaded ? "Toutes tes tâches sont faites. Ajoute la prochaine, ou capture une idée." : "" }));
-      return;
-    }
-    let pill = null, meta = [];
-    if (t.due && t.due < tk) { const n = daysBetween(parseKey(t.due), today()); pill = h("span", { class: "pill", text: n + " jour" + (n > 1 ? "s" : "") + " de retard" }); }
-    else if (t.due === tk) pill = h("span", { class: "pill blue", text: "Aujourd'hui" });
-    else if (t.due) meta.push("Prévu le " + short(parseKey(t.due)));
-    if (t.doing) meta.push("en cours");
-    meta.push("Priorité " + (t.prio || "moyenne"));
-    const g = t.goal && state.goals.find((x) => x.id === t.goal); if (g) meta.push(g.title);
-    const steps = t.steps || [];
-    if (steps.length) meta.push(steps.filter((x) => x.done).length + "/" + steps.length + " étapes");
-    const nextIdx = steps.findIndex((x) => !x.done);
-    const ul = h("ul", { class: "steps" });
-    steps.forEach((st, i) => ul.append(h("li", { class: "step" + (st.done ? " done" : "") + (i === nextIdx ? " next" : "") },
-      h("button", { class: "box" + (st.done ? " on" : ""), type: "button", "aria-label": (st.done ? "Rouvrir l'étape : " : "Valider l'étape : ") + st.title, onclick: () => { st.done = !st.done; save("tasks"); } }),
-      h("span", { class: "t", text: st.title }),
-      h("button", { class: "x", type: "button", "aria-label": "Retirer l'étape " + st.title, text: "✕", onclick: () => { t.steps = steps.filter((x) => x !== st); save("tasks"); } }))));
-    const inp = h("input", { class: "field", id: "step-in", placeholder: steps.length ? "Ajouter une étape…" : "Découpe-la : première petite étape ?", "aria-label": "Nouvelle étape" });
-    const form = h("form", { class: "addline", autocomplete: "off", onsubmit: (e) => { e.preventDefault(); const v = inp.value.trim(); if (!v) return; t.steps = steps.concat({ id: uid(), title: v.slice(0, 160), done: false }); save("tasks"); setTimeout(() => { const el = $("step-in"); if (el) el.focus(); }, 0); } }, inp, h("button", { class: "btn outline sm", type: "submit", text: "Ajouter" }));
-    const others = openSorted().length > 1;
-    box.replaceChildren(...[
-      h("div", { class: "fh" }, h("span", { class: "eyebrow", text: "Maintenant" }), pill),
-      h("div", { class: "ftitle", id: "f-title", text: t.title }),
-      h("div", { class: "fmeta", text: meta.join(" · ") }),
-      steps.length ? ul : null, form,
-      h("div", { class: "btns" },
-        h("button", { class: "btn outline", type: "button", "aria-pressed": t.doing ? "true" : "false", text: t.doing ? "Arrêter « en cours »" : "Passer en cours", onclick: () => setDoing(t, !t.doing) }),
-        h("button", { class: "btn light", type: "button", text: "C'est fait", onclick: () => { completeTask(t, true); toast("Bravo. « " + t.title.slice(0, 50) + " » est faite."); } }),
-        h("button", { class: "btn outline", type: "button", text: "Reporter à demain", onclick: () => { postpone(t); toast("Reportée à demain."); } }),
-        h("button", { class: "btn outline", type: "button", text: "Demander à Léon", onclick: () => askLeon("Aide-moi sur la tâche « " + t.title + " »" + (t.due ? " (échéance " + short(parseKey(t.due)) + ")" : "") + " : ") }),
-        others ? h("button", { class: "btn outline", type: "button", text: "Autre tâche", onclick: () => { skipped.add(t.id); if (!openSorted().some((x) => !skipped.has(x.id))) skipped.clear(); render(); } }) : null,
-        null)].filter(Boolean));
-  }
 
   let editId = null;
   let triageId = null, tkTab = "today", tkTag = null, logDays = 14;
@@ -361,6 +317,20 @@
       h("span", { class: "hint", text: "ou le" }), d);
   }
   function postpone(t) { const tm = keyOf(addDays(today(), 1)); if (t.due && t.due <= keyOf(today())) t.due = tm; else { t.start = tm; if (t.when === "today" || t.when === "evening" || t.when === "inbox") t.when = "anytime"; } save("tasks"); }
+  // détail d'une tâche (bouton ◷) : quand je la fais, étapes, reporter, demander à Léon
+  function taskDetail(t) {
+    const steps = t.steps || [], ul = h("ul", { class: "steps" });
+    steps.forEach((st) => ul.append(h("li", { class: "step" + (st.done ? " done" : "") },
+      h("button", { class: "box" + (st.done ? " on" : ""), type: "button", "aria-label": (st.done ? "Rouvrir l'étape : " : "Valider l'étape : ") + st.title, onclick: () => { st.done = !st.done; save("tasks"); } }),
+      h("span", { class: "t", text: st.title }),
+      h("button", { class: "x", type: "button", "aria-label": "Retirer l'étape " + st.title, text: "✕", onclick: () => { t.steps = steps.filter((x) => x !== st); save("tasks"); } }))));
+    const inp = h("input", { class: "field grow", id: "step-in-" + t.id, placeholder: steps.length ? "Ajouter une étape…" : "Découpe-la : première petite étape ?", "aria-label": "Nouvelle étape pour " + t.title });
+    const form = h("form", { class: "form", autocomplete: "off", onsubmit: (e) => { e.preventDefault(); const v = inp.value.trim(); if (!v) return; t.steps = steps.concat({ id: uid(), title: v.slice(0, 160), done: false }); save("tasks"); setTimeout(() => { const el = $("step-in-" + t.id); if (el) el.focus(); }, 0); } }, inp, h("button", { class: "btn sm", type: "submit", text: "Ajouter" }));
+    return h("div", { class: "tdetail" }, whenChips(t), steps.length ? ul : null, form,
+      h("div", { class: "btns", style: "margin-top:0" },
+        h("button", { class: "btn sm", type: "button", text: "Reporter à demain", onclick: () => { postpone(t); triageId = null; toast("Reportée à demain."); } }),
+        h("button", { class: "btn sm", type: "button", text: "Demander à Léon", onclick: () => askLeon("Aide-moi sur la tâche « " + t.title + " »" + (t.due ? " (échéance " + short(parseKey(t.due)) + ")" : "") + " : ") })));
+  }
   function taskRow(t, opt) {
     opt = opt || {};
     const tk = keyOf(today()), tags = h("span", { class: "tags" });
@@ -380,10 +350,11 @@
       h("span", { class: "t", text: t.title }), tags,
       h("span", { style: "display:flex" },
         !t.done ? doingBtn(t, t.title, "tasks") : null,
-        !t.done ? h("button", { class: "x", type: "button", "aria-label": "Quand faire " + t.title, "aria-expanded": triageId === t.id ? "true" : "false", title: "Quand je la fais", text: "◷", onclick: () => { triageId = triageId === t.id ? null : t.id; render(); } }) : null,
+        !t.done ? h("button", { class: "x", type: "button", "aria-label": "Détails et quand faire " + t.title, "aria-expanded": triageId === t.id ? "true" : "false", title: "Quand je la fais, étapes, reporter", text: "◷", onclick: () => { triageId = triageId === t.id ? null : t.id; render(); } }) : null,
         h("button", { class: "x", type: "button", "aria-label": "Modifier " + t.title, text: "✎", onclick: () => startEdit(t) }),
         h("button", { class: "x", type: "button", "aria-label": "Supprimer " + t.title, text: "✕", onclick: (e) => armDelete(e.currentTarget, () => { if (editId === t.id) stopEdit(); state.tasks = state.tasks.filter((x) => x !== t); save("tasks"); }) })),
-      !t.done && (opt.triage || triageId === t.id) ? whenChips(t) : null);
+      !t.done && opt.triage && triageId !== t.id ? whenChips(t) : null,
+      !t.done && triageId === t.id ? taskDetail(t) : null);
   }
   let goalSig = null;
   function renderGoalSelect() {
@@ -398,11 +369,11 @@
   function startEdit(t) {
     editId = t.id; goalSig = null; renderGoalSelect();
     $("task-title").value = t.title; $("task-prio").value = t.prio || "moyenne"; $("task-due").value = t.due || ""; $("task-goal").value = t.goal || "";
-    $("task-submit").textContent = "Enregistrer"; $("task-cancel").hidden = false;
-    if (view !== "aujourdhui") location.hash = "aujourdhui";
+    $("task-form").hidden = false;
+    if (view !== "taches") location.hash = "taches";
     setTimeout(() => { $("task-title").focus(); $("task-form").scrollIntoView({ block: "center" }); }, 30);
   }
-  function stopEdit() { editId = null; $("task-title").value = ""; $("task-due").value = ""; $("task-goal").value = ""; $("task-prio").value = "moyenne"; $("task-submit").textContent = "Ajouter"; $("task-cancel").hidden = true; }
+  function stopEdit() { editId = null; $("task-title").value = ""; $("task-due").value = ""; $("task-goal").value = ""; $("task-prio").value = "moyenne"; $("task-form").hidden = true; }
   $("task-form").addEventListener("submit", (e) => {
     e.preventDefault(); const title = $("task-title").value.trim(); if (!title) return;
     const pt = parseTags(title);
@@ -424,8 +395,8 @@
   const grpLi = (label, n) => h("li", { class: "grp" }, label, n != null ? h("span", { class: "c", text: n }) : null);
   function logbookItems() {
     const out = [];
-    state.tasks.forEach((t) => { if (t.done && t.doneAt) out.push({ k: t.doneAt, t }); });
-    state.goals.forEach((g) => (g.steps || []).forEach((st) => { if (st.done && st.doneAt) out.push({ k: st.doneAt, g, st }); }));
+    state.tasks.forEach((t) => { if (t.done && t.doneAt && inCockpit(t)) out.push({ k: t.doneAt, t }); });
+    state.goals.forEach((g) => (g.steps || []).forEach((st) => { if (st.done && st.doneAt && stepInCockpit(g, st)) out.push({ k: st.doneAt, g, st }); }));
     return out.sort((a, b) => (a.k < b.k ? 1 : a.k > b.k ? -1 : 0));
   }
   function renderTasks() {
@@ -439,11 +410,13 @@
     $("tk-tabs").replaceChildren(...TK_TABS.map(([k, l]) => h("button", { class: "kind", type: "button", "aria-pressed": tkTab === k ? "true" : "false", onclick: () => { tkTab = k; triageId = null; renderTasks(); } }, l, counts[k] ? h("span", { class: "n", text: counts[k] }) : null)));
     $("tk-h").textContent = (TK_TABS.find((x) => x[0] === tkTab) || TK_TABS[1])[1];
     $("tk-meta").textContent = tkTab === "logbook" ? counts.logbook + " fait" + (counts.logbook > 1 ? "s" : "") + " sur 7 jours" : all.length + " tâche" + (all.length > 1 ? "s" : "") + " ouverte" + (all.length > 1 ? "s" : "") + (by.inbox.length ? " · " + by.inbox.length + " à trier" : "");
-    const tags = uniq(state.tasks.flatMap((t) => t.tags || [])).sort();
+    const tags = uniq(state.tasks.filter(inCockpit).flatMap((t) => t.tags || [])).sort();
     const tb = $("tk-tagbar"); tb.hidden = !tags.length && !tkTag;
     tb.replaceChildren(h("span", { class: "eyebrow", text: "Tags" }), h("button", { class: "kind k-tag", type: "button", "aria-pressed": !tkTag ? "true" : "false", text: "tous", onclick: () => { tkTag = null; renderTasks(); } }), ...tags.map((tg) => h("button", { class: "kind k-tag", type: "button", "aria-pressed": tkTag === tg ? "true" : "false", text: "#" + tg, onclick: () => { tkTag = tkTag === tg ? null : tg; renderTasks(); } })));
     const body = $("tk-body"), ul = h("ul", { class: "rows" });
+    const ailleurs = openAll().length - all.length;
     body.replaceChildren(h("span", { class: "hint", text: TK_HINT[tkTab] }), ul);
+    if (ailleurs && tkTab !== "logbook") body.append(h("p", { class: "hint ailleurs-n" }, ailleurs + " tâche" + (ailleurs > 1 ? "s" : "") + " de philo, de sport ou d'école " + (ailleurs > 1 ? "sont rangées" : "est rangée") + " dans leur appli. ", h("a", { href: "#semaine", text: "Les voir dans le planning" })));
     const empty = (txt) => ul.append(h("li", { class: "empty", text: loaded ? txt : "Chargement…" }));
     if (tkTab === "inbox") { by.inbox.forEach((t) => ul.append(taskRow(t, { triage: true }))); if (!by.inbox.length) empty("Boîte vide. Tout est trié."); }
     else if (tkTab === "today") {
@@ -509,7 +482,8 @@
     const task = { id: uid(), title: pt.title.slice(0, 200), prio: $("qa-prio").value, due: $("qa-due").value || null, goal: $("qa-goal").value || null, done: false, doneAt: null, created: keyOf(today()),
       when: qaWhen === "upcoming" ? "anytime" : qaWhen || "inbox", start: qaWhen === "upcoming" ? start : null, tags: uniq(pt.tags.concat(tagList($("qa-tags").value))) };
     state.tasks.push(task); save("tasks"); closeQa();
-    toast("Ajoutée · " + (qaWhen === "upcoming" ? "remonte le " + short(parseKey(start)) : WHEN_L[task.when]));
+    const dq = domT(task);
+    toast(dq ? "Ajoutée · rangée dans " + DOM.LIBELLE[dq] + " : visible dans le planning" : "Ajoutée · " + (qaWhen === "upcoming" ? "remonte le " + short(parseKey(start)) : WHEN_L[task.when]));
   });
 
   // ---------- Rituels : ouvrir et fermer la journée ----------
@@ -523,8 +497,8 @@
   function candidates() {
     const tk = keyOf(today()), out = [];
     openSorted().filter((t) => whenOf(t) !== "someday" && whenOf(t) !== "upcoming").forEach((t) => out.push({ ref: "t:" + t.id, title: t.title, sub: t.due && t.due < tk ? "tâche en retard" : t.due === tk ? "tâche du jour" : isTodayish(t) ? "prévue aujourd'hui" : "tâche · " + (t.prio || "moyenne"), score: (t.due && t.due <= tk ? 100 : 0) + (isTodayish(t) ? 50 : 0) + (t.prio === "haute" ? 20 : t.prio === "moyenne" ? 10 : 0) }));
-    state.goals.forEach((g) => (g.steps || []).filter((s2) => !s2.done).forEach((s2) => out.push({ ref: "s:" + g.id + ":" + s2.id, title: s2.title, sub: g.title + (s2.envie ? " · envie " + s2.envie + "/5" : ""), score: (s2.envie || 0) * 12 })));
-    return out.sort((a, b) => b.score - a.score).slice(0, 8);
+    state.goals.forEach((g) => (g.steps || []).filter((s2) => !s2.done && stepInCockpit(g, s2)).forEach((s2) => out.push({ ref: "s:" + g.id + ":" + s2.id, title: s2.title, sub: g.title + (s2.envie ? " · envie " + s2.envie + "/5" : ""), score: (s2.envie || 0) * 12 })));
+    return out.sort((a, b) => b.score - a.score).slice(0, 6);
   }
   const QUESTIONS = ["Qu'est-ce qui t'a donné de l'énergie aujourd'hui ?", "De quoi es-tu content aujourd'hui, même petit ?", "Qu'est-ce qui t'a freiné aujourd'hui, et comment l'éviter demain ?", "Qu'as-tu appris aujourd'hui ?", "Si tu refaisais la journée, que changerais-tu ?", "Pour quoi es-tu reconnaissant ce soir ?", "Quelle petite victoire veux-tu retenir ?"];
   // Pas d'agenda Google dans l'app (pas de connecteur) : on montre le programme du jour et les échéances.
@@ -532,7 +506,7 @@
   function agendaBox(dayOffset, label) {
     const d = addDays(today(), dayOffset), k = keyOf(d), box = h("div", { class: "col" }, h("span", { class: "eyebrow", text: label }));
     const rows = [];
-    (planBlocks(d) || []).filter((b) => b.type !== "projet" || (state.planning.projets || {})[k] === "oui").forEach((b) => rows.push([b.time ? b.time.replace(":", " h ") : b.type === "repos" ? "journée" : "libre", b.label + (b.sub && !/photo du programme/.test(b.sub) ? " · " + b.sub : "") + (b.log && b.log.done ? " ✓" : "")]));
+    (planBlocks(d) || []).filter((b) => b.type !== "projet" || (state.planning.projets || {})[k] === "oui").forEach((b) => rows.push([b.time ? b.time.replace(":", " h ") : b.type === "repos" ? "journée" : "heure libre", b.label + (b.sub && !/photo du programme/.test(b.sub) ? " · " + b.sub : "") + (b.log && b.log.done ? " ✓" : "")]));
     state.tasks.filter((t) => !t.done && t.due === k).forEach((t) => rows.push(["échéance", t.title]));
     if (!rows.length) box.append(h("span", { class: "hint", text: "Rien au programme." }));
     rows.forEach(([tm, txt]) => box.append(h("div", { class: "ev-row" }, h("span", { class: "tm", text: tm }), h("span", { text: txt }))));
@@ -566,38 +540,23 @@
     return { type: "projet", why: "par défaut" };
   }
   function evTime(e) { const s = (e.start && (e.start.dateTime || e.start.date)) || ""; return s.length > 10 ? s.slice(11, 16).replace(":", " h ") : "journée"; }
+  // Objectif du jour en une ligne : le type, la chose concrète à faire, et un menu pour le changer
   function renderObjectif() {
     const el = $("obj"); if (!loaded) { el.hidden = true; return; }
     const tk = keyOf(today()), d = todayPlan(), auto = objectifAuto(), type = OBJ[d.objectif] ? d.objectif : auto.type, o = OBJ[type];
     el.hidden = false; el.className = "tile s4 obj t-" + type;
-    const ghost = h("span", { class: "ghost", "aria-hidden": "true" }); ghost.innerHTML = o.icon;
-    const list = h("ul", { class: "olist" }), evs = (agendaCache[tk] || []);
-    let sub = o.sub;
     const pbT = (planBlocks(today()) || []).filter((b) => b.type === type);
-    pbT.forEach((b) => list.append(h("li", {}, h("span", { class: "tm", text: b.time ? b.time.replace(":", " h ") : "journée" }), h("span", { text: b.label + (b.sub ? " · " + b.sub : "") }))));
-    if (type === "sport") {
-      evs.filter((e) => SPORT_RE.test(e.summary || "")).forEach((e) => list.append(h("li", {}, h("span", { class: "tm", text: evTime(e) }), h("span", { text: e.summary }))));
-      if (!list.children.length) sub += " Rien dans l'agenda : cale ta séance.";
-    } else if (type === "philo") {
-      evs.filter((e) => PHILO_RE.test(e.summary || "")).forEach((e) => list.append(h("li", {}, h("span", { class: "tm", text: evTime(e) }), h("span", { text: e.summary }))));
-      state.tasks.filter((t) => !t.done && isPhiloTask(t)).sort((a, b) => (a.due || "9999") < (b.due || "9999") ? -1 : 1).slice(0, 2).forEach((t) => list.append(h("li", {}, h("button", { class: "box", type: "button", "aria-label": "Terminer : " + t.title, onclick: () => { completeTask(t, true); toast("Philo : « " + t.title.slice(0, 40) + " » faite."); } }), h("span", { text: t.title + (t.due && t.due !== tk ? " · " + short(parseKey(t.due)) : "") }))));
-    } else if (type === "projet") {
-      const steps = []; state.goals.filter((g) => !PHILO_RE.test(g.title || "")).forEach((g) => (g.steps || []).forEach((st) => { if (!st.done) steps.push({ g, st }); }));
-      steps.sort((a, b) => (b.st.envie || 0) - (a.st.envie || 0));
-      const top = steps[0];
-      if (top) { sub = "Aujourd'hui : « " + top.g.title + " ». Commence par l'étape qui te donne le plus envie.";
-        steps.filter((x) => x.g === top.g).slice(0, 3).forEach(({ g, st }) => list.append(h("li", {}, h("button", { class: "box", type: "button", "aria-label": "Valider : " + st.title, onclick: () => { toggleStep(g, st); toast("Étape validée."); } }), h("span", { text: st.title + (st.envie ? " · envie " + st.envie + "/5" : "") })))); }
-    } else {
-      const urgent = state.tasks.filter((t) => !t.done && t.due && t.due <= tk).length;
-      if (urgent) sub += " " + urgent + " tâche" + (urgent > 1 ? "s" : "") + " en retard ou du jour : juste l'urgent.";
-    }
-    const setType = (k) => { const cur = todayPlan(); state.day = { ...cur, date: tk, objectif: k === auto.type ? null : k }; if (!state.day.objectif) delete state.day.objectif; save("day"); };
-    el.replaceChildren(...[ghost,
-      h("div", { class: "oh" }, h("span", { class: "eyebrow", text: "Objectif du jour" }), h("span", { class: "why", text: d.objectif && OBJ[d.objectif] ? "choisi par toi" : "auto · " + auto.why })),
-      h("div", { class: "big" }, o.word, h("span", { class: "pt", text: "." })),
-      h("div", { class: "sub", text: sub }),
-      list.children.length ? list : null,
-      h("div", { class: "types", role: "group", "aria-label": "Changer l'objectif du jour" }, ...Object.keys(OBJ).map((k) => h("button", { type: "button", "aria-pressed": k === type ? "true" : "false", text: OBJ[k].word, onclick: () => setType(k) })))].filter(Boolean));
+    let quoi = "";
+    if (pbT.length) quoi = pbT.map((b) => b.label + (b.time ? " à " + frH(mn(b.time)) : "") + (b.log && b.log.done ? " · fait" : "")).join(" · ");
+    else if (type === "philo") { const t = state.tasks.filter((x) => !x.done && isPhiloTask(x)).sort((a, b) => ((a.due || "9999") < (b.due || "9999") ? -1 : 1))[0]; quoi = t ? t.title : "un chapitre et sa fiche"; }
+    else if (type === "projet") { const steps = []; state.goals.filter((g) => !PHILO_RE.test(g.title || "")).forEach((g) => (g.steps || []).forEach((st) => { if (!st.done && stepInCockpit(g, st)) steps.push({ g, st }); })); steps.sort((a, b) => (b.st.envie || 0) - (a.st.envie || 0)); quoi = steps[0] ? steps[0].g.title + " · " + steps[0].st.title : "l'étape qui te donne le plus envie"; }
+    else if (type === "repos") quoi = "jour off, seulement l'urgent";
+    else quoi = "cale ta séance";
+    const ic = h("span", { class: "oic", "aria-hidden": "true" }); ic.innerHTML = o.icon;
+    const sel = h("select", { class: "field osel", "aria-label": "Changer l'objectif du jour" }, ...Object.keys(OBJ).map((k) => h("option", { value: k, text: OBJ[k].word })));
+    sel.value = type;
+    sel.addEventListener("change", () => { const k = sel.value, cur = todayPlan(); state.day = { ...cur, date: tk, objectif: k === auto.type ? null : k }; if (!state.day.objectif) delete state.day.objectif; save("day"); });
+    el.replaceChildren(ic, h("div", { class: "otxt" }, h("span", { class: "eyebrow", text: "Objectif du jour" + (d.objectif && OBJ[d.objectif] ? " · choisi par toi" : "") }), h("span", { class: "oline" }, h("b", { text: o.word }), " · ", quoi)), sel);
   }
 
   let morningOpen = false;
@@ -618,12 +577,11 @@
   function renderMorning(el, d) {
     el.className = "tile s4 ritual";
     const tk = keyOf(today()), b = state.brief && state.brief.date === tk ? state.brief : null;
-    el.append(h("div", { class: "rh" }, h("h2", { text: "Ouvrir ta journée" }), h("span", { class: "mono", style: "font-size:12px;color:var(--muted)", text: "2 minutes · choisis, puis lance-toi" })));
+    el.append(h("div", { class: "rh" }, h("h2", { text: "Ouvrir ta journée" }), h("span", { class: "mono", style: "font-size:12px;color:var(--muted)", text: "brief, puis 3 priorités" })));
     const cols = h("div", { class: "cols" });
     const left = h("div", { class: "col" });
-    if (b && b.matin) { const br = h("div", { class: "brief" }); renderRich(br, b.matin); left.append(h("span", { class: "eyebrow", text: "Préparé ce matin" }), br); }
+    if (b && b.matin) left.append(h("span", { class: "eyebrow", text: "Brief de Léon" }), briefCourt(b.matin));
     else left.append(h("span", { class: "eyebrow", text: "Brief" }), h("span", { class: "hint", text: "Le brief de Léon arrive vers 7 h. Pas encore là : commence par tes priorités." }));
-    left.append(agendaBox(0, "Agenda du jour"));
     const mid = h("div", { class: "col" }, h("span", { class: "eyebrow", text: "Tes 3 priorités" }));
     const cands = candidates(), chosen = new Set((d.plan || []).length ? d.plan : cands.slice(0, 3).map((c) => c.ref));
     const count = h("span", { class: "hint" });
@@ -631,11 +589,10 @@
     cands.forEach((c) => { const cb = h("input", { type: "checkbox", "aria-label": c.title }); cb.checked = chosen.has(c.ref); cb.addEventListener("change", () => { if (cb.checked) chosen.add(c.ref); else chosen.delete(c.ref); upd(); }); mid.append(h("label", { class: "pick" }, cb, h("span", null, c.title, h("small", { text: c.sub })))); });
     if (!cands.length) mid.append(h("span", { class: "hint", text: "Aucune tâche ni étape ouverte. Ajoute-en une plus bas." }));
     upd(); mid.append(count);
-    const right = h("div", { class: "col" }, h("span", { class: "eyebrow", text: "Comment tu te sens ?" }), moodRow("Humeur", "m"), moodRow("Énergie", "e"));
     const go = h("button", { class: "btn primary", type: "button", text: "C'est parti", onclick: () => { state.day = Object.assign({}, todayPlan(), { date: tk, plan: Array.from(chosen).slice(0, 5), morningDone: true }); morningOpen = false; save("day"); toast("Plan du jour enregistré. Une chose à la fois."); } });
     const later = h("button", { class: "btn", type: "button", text: "Plus tard", onclick: () => { state.day = Object.assign({}, todayPlan(), { date: tk, morningDone: true }); morningOpen = false; save("day"); } });
-    right.append(h("div", { class: "btns" }, go, later));
-    cols.append(left, mid, right); el.append(cols);
+    mid.append(h("div", { class: "btns" }, go, later));
+    cols.append(left, mid); el.append(cols);
   }
   function renderEvening(el, d, items) {
     el.className = "tile ink s4 ritual";
@@ -647,14 +604,19 @@
     if (items.length) items.forEach((it) => left.append(h("div", { class: "pick", style: "cursor:default" }, h("button", { class: "box" + (it.done ? " on" : ""), type: "button", style: "color: var(--blue-soft)", "aria-label": (it.done ? "Rouvrir : " : "Fait : ") + it.title, onclick: () => it.toggle() }), h("span", { style: "flex:1" }, it.title, h("small", { text: it.done ? "fait" : it.sub })), !it.done && it.tomorrow ? h("button", { class: "btn outline sm", type: "button", text: "Demain", onclick: () => { it.tomorrow(); toast("Reportée à demain."); } }) : null)));
     else { const dn = state.tasks.filter((t) => t.done && t.doneAt === tk); left.append(h("span", { text: dn.length ? dn.map((t) => t.title).join(" · ") : "Rien de coché aujourd'hui, et c'est OK." })); }
     if (b && b.soir) { const br = h("div", { class: "brief" }); renderRich(br, b.soir); left.append(h("span", { class: "eyebrow", text: "Préparé ce soir" }), br); }
-    const mid = h("div", { class: "col" }, h("span", { class: "eyebrow", text: "Habitudes et humeur" }));
-    state.habits.forEach((x) => { const on = isDone(x.id, tk); mid.append(h("button", { class: "hab" + (on ? " on" : ""), type: "button", "aria-pressed": on ? "true" : "false", onclick: () => toggleHabit(x.id, tk) }, h("span", { class: "sq" }), h("span", { class: "n", text: x.name }))); });
-    mid.append(moodRow("Humeur", "m"), moodRow("Énergie", "e"));
+    left.append(h("a", { class: "hint", href: "#habmood", text: "Habitudes et humeur : dans le bloc en bas de l'accueil." }));
     const right = h("div", { class: "col" }, h("span", { class: "eyebrow", text: "Question du soir" }), h("strong", { text: q }));
     const ta = h("textarea", { class: "field", id: "rit-answer", rows: 3, placeholder: "Une ou deux phrases suffisent. Elles iront dans ton journal." });
     right.append(ta, agendaBox(1, "Demain"));
     right.append(h("div", { class: "btns" }, h("button", { class: "btn light", type: "button", text: "Fermer la journée", onclick: () => { const a = ta.value.trim(); if (a) capture(q + "\n" + a, "journal"); state.day = Object.assign({}, todayPlan(), { date: tk, evening: { done: true, question: q, answer: a } }); save("day"); toast("Journée bouclée. Bonne soirée."); } })));
-    cols.append(left, mid, right); el.append(cols);
+    cols.append(left, right); el.append(cols);
+  }
+  // brief du matin : les 3 premières lignes, le reste se déplie
+  function briefCourt(text) {
+    const lines = String(text || "").split("\n").filter((l) => l.trim()), wrap = h("div", { class: "brief" });
+    renderRich(wrap, lines.slice(0, 3).join("\n"));
+    if (lines.length > 3) { const more = h("div", { class: "brief" }); renderRich(more, lines.slice(3).join("\n")); wrap.append(h("details", { class: "bmore" }, h("summary", { text: "Lire la suite" }), more)); }
+    return wrap;
   }
 
   // ---------- Semaine ----------
@@ -673,14 +635,25 @@
   };
   const PROJ_OK = /emm|garde|second|brain|ia\b|sport/i;
   function planWeekOf(d) { const n = Math.floor(daysBetween(parseKey(PLAN_START), d) / 7) + 1; return n >= 1 && n <= PLAN_WEEKS ? n : 0; }
+  // programme écrit par Léon (planning.programme, affiché par l'appli Sport) : entre debut et fin, il dit quelle séance est prévue
+  function seanceDu(k) {
+    const p = (state.planning || {}).programme; if (!p || !p.seances || !p.semaine || (p.debut && k < p.debut) || (p.fin && k > p.fin)) return null;
+    const id = p.semaine[String(parseKey(k).getDay())], s0 = id && p.seances[id];
+    return s0 && (s0.type === "muscu" || s0.type === "course" || s0.type === "repos") ? Object.assign({ id }, s0) : null;
+  }
   function planBlocks(d) {
     const w = planWeekOf(d); if (!w) return null;
-    const k = keyOf(d), P = state.planning || {}, dow = d.getDay(), J = JOURS[dow];
-    return (TPL[dow] || []).map((b) => {
+    const k = keyOf(d), P = state.planning || {}, dow = d.getDay(), J = JOURS[dow], sp = seanceDu(k);
+    let tpl = TPL[dow] || [];
+    if (sp) { // la séance du programme remplace celle de la semaine type
+      tpl = tpl.filter((b) => b.type !== "sport");
+      if (sp.type !== "repos") tpl = [{ k: sp.type, type: "sport", label: sp.titre || (sp.type === "muscu" ? "Muscu" : "Course"), dur: Number(sp.duree) || (sp.type === "muscu" ? 75 : 45), time: sp.type === "muscu" ? "18:45" : undefined, edit: sp.type === "muscu", prog: sp }].concat(tpl);
+    }
+    return tpl.map((b) => {
       const key = k + ":" + b.k, o = { ...b, key, week: w, date: k };
       if (b.k === "philo" && b.sub === "cycle") o.sub = PHILO_CYCLE[(w - 1) % PHILO_CYCLE.length];
       const c = P.contenu && P.contenu["S" + w] && P.contenu["S" + w][J + "_" + b.k];
-      if (c) o.sub = c; else if (b.type === "sport") o.sub = "contenu : photo du programme à venir";
+      if (c) o.sub = c; else if (b.prog) o.sub = b.prog.but || ""; else if (b.type === "sport") o.sub = "détail dans l'appli Sport";
       if (P.heures && P.heures[key]) o.time = P.heures[key];
       if (b.type === "projet") {
         const steps = []; state.goals.filter((g) => PROJ_OK.test(g.title || "") && !PHILO_RE.test(g.title || "")).forEach((g) => (g.steps || []).forEach((st) => { if (!st.done) steps.push({ g, st }); }));
@@ -762,6 +735,29 @@
     for (let i = 0; i < 7; i++) { const d = addDays(m0, i); (planBlocks(d) || []).filter((b) => b.type === "sport" || b.type === "philo").forEach((b) => lines.push("- " + keyOf(d) + " " + (b.time ? b.time + " (" + (b.dur || 60) + " min)" : "heure libre") + " : " + b.label + (b.sub && !/photo/.test(b.sub) ? " · " + b.sub : ""))); }
     askLeon("Cale dans mon Google Agenda les séances de la semaine du " + short(m0) + " (rappel 30 min avant), si elles n'y sont pas déjà :\n" + lines.join("\n"));
   }
+  // Planning croisé d'une journée : cours IUT, séances du programme (sport, philo), créneaux acceptés avec Léon, échéances de toutes les applis.
+  function itemsDuJour(d) {
+    const k = keyOf(d), tk = keyOf(today()), out = [], seen = new Set();
+    iutDuJour(k).forEach((e) => out.push({ o: e.d, tm: hmOf(e.d), t: e.t + (e.src.length > 3 ? " · " + e.src.slice(6) : ""), cls: "c-iut" }));
+    (planBlocks(d) || []).forEach((b) => {
+      if (b.type === "repos") return out.push({ o: -1, tm: "journée", t: "Repos", cls: "c-repos" });
+      if (b.type === "projet") { if ((state.planning.projets || {})[k] !== "oui") return; return out.push({ o: 1200, tm: "projet", t: b.sub, cls: "c-projet", ok: b.log && b.log.done }); }
+      out.push({ o: b.time ? mn(b.time) : 1080, tm: b.time ? b.time : "heure libre", t: b.label + (b.type === "philo" && b.sub ? " · " + b.sub : ""), cls: b.type === "sport" ? "c-sport" : "c-philo", ok: b.log && b.log.done });
+    });
+    if (k === tk) { const cr = creneaux(); Object.keys(cr.ok).forEach((id) => { const t = state.tasks.find((x) => x.id === id && !x.done); if (t) { seen.add(id); out.push({ o: cr.ok[id].d, tm: hmOf(cr.ok[id].d), t: courtTitre(t.title), cls: "c-prop" }); } }); }
+    state.tasks.filter((t) => !t.done && !seen.has(t.id) && (t.due === k || (k === tk && t.due && t.due < tk))).forEach((t) => { const dm = domT(t); out.push({ o: 1500, tm: t.due < k ? "retard" : "échéance", t: t.title + (dm ? " · " + DOM.LIBELLE[dm] : ""), cls: "c-due" + (dm ? " c-" + dm : ""), late: t.due < k }); });
+    return out.sort((a, b) => a.o - b.o);
+  }
+  // tâches de philo, de sport et d'école sans date : rangées dans leur appli, visibles ici pour ne rien perdre
+  function renderAilleurs() {
+    const el = $("ailleurs"), groups = { philo: [], sport: [], ecole: [] };
+    openAll().forEach((t) => { const dm = domT(t); if (dm && !t.due) groups[dm].push(t); });
+    const n = groups.philo.length + groups.sport.length + groups.ecole.length;
+    el.hidden = !n; if (!n) return;
+    const ul = h("ul", { class: "rows" });
+    ["ecole", "philo", "sport"].forEach((dm) => { if (!groups[dm].length) return; ul.append(h("li", { class: "grp" }, h("a", { href: DOM.APPLI[dm], text: DOM.LIBELLE[dm] }), h("span", { class: "c", text: groups[dm].length }))); groups[dm].forEach((t) => ul.append(taskRow(t))); });
+    el.replaceChildren(h("div", { class: "th" }, h("h2", { id: "h-ail", text: "Sans date, rangées dans leur appli" }), h("span", { class: "mono", text: n + " tâche" + (n > 1 ? "s" : "") })), h("span", { class: "hint", text: "Elles ne sont plus dans tes listes du Cockpit. Donne-leur une date pour les voir dans le planning." }), ul);
+  }
   let wkOffset = 0;
   $("wk-prev").addEventListener("click", () => { wkOffset--; renderWeek(); });
   $("wk-next").addEventListener("click", () => { wkOffset++; renderWeek(); });
@@ -770,27 +766,25 @@
     const t0 = today(), tk = keyOf(t0), m0 = addDays(monday(t0), 7 * wkOffset), days = [];
     for (let i = 0; i < 7; i++) days.push(addDays(m0, i));
     $("wk-range").textContent = short(days[0]) + " → " + short(days[6]);
-    $("wk-title").textContent = "Semaine " + isoWeek(m0);
+    $("wk-title").textContent = "Planning · semaine " + isoWeek(m0);
     $("wk-now").hidden = wkOffset === 0;
     const D = $("days"); D.replaceChildren();
     days.forEach((d) => {
-      const k = keyOf(d), isT = k === tk, fut = k > tk;
+      const k = keyOf(d), isT = k === tk, fut = k > tk, its = itemsDuJour(d);
       const done = state.tasks.filter((t) => t.done && t.doneAt === k);
-      const due = state.tasks.filter((t) => !t.done && t.due === k);
-      const lateHere = isT ? state.tasks.filter((t) => !t.done && t.due && t.due < tk) : [];
       const m = state.mood[k];
       const cls = "day" + (isT ? " today" : fut ? " future" : done.length ? " done" : "");
       const el = h("div", { class: cls }, h("div", { class: "dh" }, h("span", { class: "dn", text: d.getDate() }), h("span", { class: "mono", style: "font-size:11px", text: isT ? "AUJ." : JOURS[d.getDay()].toUpperCase() })));
-      due.concat(lateHere).slice(0, 6).forEach((t) => el.append(h("span", { class: "it", style: isT ? "font-weight:600" : "", text: t.title })));
-      done.slice(0, 6).forEach((t) => el.append(h("span", { class: "it d", text: t.title })));
-      if (done.length + due.length + lateHere.length > 12) el.append(h("span", { class: "it", text: "…" }));
-      if (!done.length && !due.length && !lateHere.length) el.append(h("span", { class: "it", style: "opacity:.7", text: fut ? "Libre" : "Rien de noté" }));
+      its.slice(0, 9).forEach((x) => el.append(h("span", { class: "it pi " + x.cls + (x.ok ? " d" : "") + (x.late ? " late" : "") }, h("span", { class: "tm", text: x.tm }), h("span", { class: "tt", text: x.t }))));
+      if (its.length > 9) el.append(h("span", { class: "it", text: "et " + (its.length - 9) + " de plus" }));
+      if (!its.length) el.append(h("span", { class: "it", style: "opacity:.7", text: fut ? "Libre" : "Rien de noté" }));
       const foot = h("div", { class: "foot" });
       if (done.length) foot.append(h("span", { class: "mono", style: "font-size:11.5px", text: done.length + " faite" + (done.length > 1 ? "s" : "") }));
       if (m && m.m) foot.append(h("span", { class: "chip", text: "humeur " + m.m }));
       if (foot.childNodes.length) el.append(foot);
       D.append(el);
     });
+    renderAilleurs();
     // habits grid
     const G = $("hgrid"); G.replaceChildren(h("span"));
     days.forEach((d) => G.append(h("span", { class: "h" + (keyOf(d) === tk ? " now" : ""), text: JOURS[d.getDay()].slice(0, 1).toUpperCase() })));
@@ -1032,7 +1026,8 @@
   }
   function renderEquipe() {
     const all = tickets(), open = all.filter(isOpenT), wait = open.filter((t) => t.statut === "attente");
-    const b = $("eq-badge"); b.hidden = !wait.length; b.textContent = wait.length ? String(wait.length) : "";
+    ["eq-badge", "eq-badge2"].forEach((id) => { const b = $(id); b.hidden = !wait.length; b.textContent = wait.length ? String(wait.length) : ""; });
+    $("more-btn").setAttribute("aria-label", "Plus : projets, idées, équipe, réglages" + (wait.length ? " · " + wait.length + " réponse" + (wait.length > 1 ? "s" : "") + " attendue" + (wait.length > 1 ? "s" : "") : ""));
     if (view !== "equipe") return;
     $("eq-meta").textContent = open.length + " ticket" + (open.length > 1 ? "s" : "") + " ouvert" + (open.length > 1 ? "s" : "") + (wait.length ? " · " + wait.length + " attend" + (wait.length > 1 ? "ent" : "") + " ta réponse" : "");
     const done = all.filter((t) => t.statut === "fait");
@@ -1083,7 +1078,7 @@
   }
 
   // ---------- Réglages : jeton GitHub et état de la synchro ----------
-  const APP_VERSION = "1.2.1";
+  const APP_VERSION = "1.3.0";
   const fmtFull = (v) => { if (!v) return "jamais"; const d = new Date(v); return isNaN(d) ? v : d.toLocaleString("fr-FR", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }); };
   function renderSettings() {
     const st = Store.status(), cfg = Store.getSettings();
@@ -1132,7 +1127,7 @@
     Store.sync();
   }).catch((e) => { console.error(e); setSync({ level: "err", text: "Stockage local indisponible" }); loaded = true; route(); });
   let dayKey = keyOf(today());
-  setInterval(() => { if (keyOf(today()) !== dayKey) { dayKey = keyOf(today()); skipped.clear(); render(); } }, 60000);
+  setInterval(() => { if (keyOf(today()) !== dayKey) { dayKey = keyOf(today()); render(); } else renderClock(); }, 15000);
 
   // ---------- installation et mises à jour (service worker) ----------
   if ("serviceWorker" in navigator && location.protocol !== "file:") {
