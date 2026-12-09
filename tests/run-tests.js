@@ -67,8 +67,12 @@ const VIEWS = ["aujourdhui", "taches", "projets", "notes", "semaine", "equipe", 
     const mock = new MockGitHub(DATA);
     const { ctx, page } = await setup(opts, mock);
     await page.goto(BASE);
-    if (opts.viewport.width <= 860) check(label + " : barre du bas sans le panneau « Applis » du bureau", !(await page.isVisible(".rail .apps")) && (await page.evaluate(() => { const r = document.querySelector(".rail").getBoundingClientRect(); return r.height < 120; })));
-    else check(label + " : panneau « Applis » visible sur ordinateur (Académie, IUT, Sport, Alimentation)", (await page.locator(".rail .apps a:visible").count()) === 4);
+    if (opts.viewport.width <= 860) {
+      check(label + " : barre du bas basse (moins de 120 px)", await page.evaluate(() => document.querySelector(".rail").getBoundingClientRect().height < 120));
+      const bar = await page.evaluate(() => [...document.querySelectorAll(".rail .nav > a, .rail .nav > button")].filter((e) => e.getBoundingClientRect().width > 0).map((e) => (e.querySelector(".lbl") || {}).textContent));
+      check(label + " : barre du bas à 5 boutons libellés (Accueil, Tâches, Capturer, Planning, Plus)", bar.join(",") === "Accueil,Tâches,Capturer,Planning,Plus", bar.join(","));
+    } else check(label + " : colonne de navigation dans le même ordre, avec le contenu de « Plus »", (await page.evaluate(() => [...document.querySelectorAll(".rail .nav a")].filter((e) => e.getBoundingClientRect().width > 0).map((e) => e.querySelector(".lbl").textContent).join(","))) === "Accueil,Tâches,Planning,Projets,Idées,Équipe,Réglages");
+    check(label + " : accès aux applis en haut de l'accueil (IUT, Académie, Philo, Sport, Repas)", (await page.evaluate(() => [...document.querySelectorAll("#hero .appl")].map((a) => a.textContent.trim()).join(","))) === "IUT,Académie,Philo,Sport,Repas");
     check(label + " : bannière « jeton à saisir » au premier lancement", await page.isVisible("#setup-banner"));
     check(label + " : synchro initiale avec le dépôt", await connectToken(page));
     const nHab = mock.json("habits.json").items.length;
@@ -128,30 +132,97 @@ const VIEWS = ["aujourdhui", "taches", "projets", "notes", "semaine", "equipe", 
     await ctx.close();
   }
 
+  // ---------- 1 ter. Accueil simple et filtre par domaine (demande d'Evan du 09/12) ----------
+  for (const [label, opts, slug] of [["accueil · téléphone 390 px", { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 }, "390"], ["accueil · ordinateur 1280 px", { viewport: { width: 1280, height: 800 }, deviceScaleFactor: 2 }, "1280"]]) {
+    const mock = new MockGitHub(DATA);
+    // tâches fictives de chaque domaine, datées du jour du test (jeudi 3 décembre : muscu 18 h 45, philo 20 h 30)
+    mock.external("tasks.json", (d) => d.items.push(
+      { id: "dphilo01", title: "Fiche de lecture philo", prio: "haute", due: "2026-12-03", done: false, doneAt: null, created: "2026-12-01", when: "today" },
+      { id: "dsport01", title: "Préparer le sac de muscu", prio: "moyenne", due: "2026-12-03", done: false, doneAt: null, created: "2026-12-01", when: "today" },
+      { id: "decole01", title: "Rendre le TP de Métrologie", prio: "haute", due: "2026-12-04", done: false, doneAt: null, created: "2026-12-01", when: "anytime" },
+      { id: "decole02", title: "Relire le cours de VBA", prio: "basse", due: null, done: false, doneAt: null, created: "2026-12-01", when: "anytime" },
+      { id: "dperso01", title: "Faire les courses", prio: "moyenne", due: "2026-12-03", done: false, doneAt: null, created: "2026-12-01", when: "today" }));
+    mock.external("iut.json", (d) => { d.edt = { url: "https://exemple.invalid/edt.ics", events: [{ debut: "2026-12-03T08:00:00.000Z", fin: "2026-12-03T10:00:00.000Z", titre: "Cours fictif", lieu: "Salle 2" }] }; });
+    const avant = JSON.stringify(mock.json("tasks.json"));
+    const { ctx, page } = await setup(opts, mock);
+    await page.clock.setFixedTime(new Date("2026-12-03T08:00:00+01:00"));
+    await page.goto(BASE); await connectToken(page);
+    await page.goto(BASE + "#aujourdhui");
+    await until(async () => (await page.locator("#ritual .pick").count()) > 0, 8000);
+    const humeurs = async () => page.locator("#v-aujourdhui [aria-label='Humeur 1 sur 5']").count();
+    check(label + " : une seule saisie humeur/énergie le matin", (await humeurs()) === 1 && (await page.locator("#v-aujourdhui [aria-label='Énergie 1 sur 5']").count()) === 1);
+    const order = await page.evaluate(() => [...document.querySelectorAll("#v-aujourdhui .bento > section")].filter((e) => !e.hidden).map((e) => e.id));
+    check(label + " : ordre de l'accueil (haut, objectif, rituel, planning, habitudes et humeur)", order.join(",") === "hero,obj,ritual,planj,habmood", order.join(","));
+    check(label + " : plus de carte « Maintenant » ni de liste « Ensuite » ni de phrase d'accueil", !(await page.locator("#focus, #next-list, #greet").count()) && !/Une seule chose compte/.test(await page.locator("#v-aujourdhui").innerText()));
+    check(label + " : l'heure s'affiche en haut", /^\d{2}:\d{2}$/.test((await page.textContent("#clock")).trim()));
+    check(label + " : « Philo » ouvre l'Académie chez Nour", (await page.getAttribute("#hero .a-philo", "href")) === "academie/#prof/nour");
+    const prio = await page.locator("#ritual .pick").allInnerTexts();
+    check(label + " : priorités sans philo, sport ni école", !prio.some((t) => /Fiche de lecture|sac de muscu|Métrologie|VBA/.test(t)) && prio.some((t) => /Faire les courses/.test(t)), prio.length + " proposées");
+    const planj = await page.locator("#planj").innerText();
+    check(label + " : planning du jour croisé (cours IUT, muscu, philo, échéances de toutes les applis)", /Cours fictif/.test(planj) && /Muscu/.test(planj) && /Philo/.test(planj) && /Fiche de lecture philo/.test(planj) && /sac de muscu/.test(planj));
+    check(label + " : pas de défilement horizontal (matin)", await noHScroll(page));
+    const petites = await page.evaluate(() => [...document.querySelectorAll("#v-aujourdhui button, #v-aujourdhui a, #v-aujourdhui select, .rail .nav > a, .rail .nav > button")].filter((e) => { if (e.closest(".brief")) return false; const r = e.getBoundingClientRect(); return r.width && r.height < 44; }).map((e) => e.className || e.tagName));
+    check(label + " : cibles d'au moins 44 px (accueil et barre)", petites.length === 0, petites.slice(0, 6).join(" | "));
+    await page.screenshot({ path: path.join(SHOTS, "accueil-matin-" + slug + ".png"), fullPage: true });
+    // onglet Tâches : aucune tâche de philo, sport ou école, dans aucune liste
+    await page.evaluate(() => (location.hash = "taches"));
+    let vues = "";
+    for (const tab of ["Boîte de réception", "Aujourd'hui", "Bientôt", "À tout moment", "Un jour"]) { await page.click("#tk-tabs button:has-text(\"" + tab + "\")"); vues += await page.locator("#tk-body").innerText(); }
+    check(label + " : Tâches sans philo, sport ni école", !/Fiche de lecture|sac de muscu|Métrologie|cours de VBA/.test(vues) && /Faire les courses/.test(vues));
+    check(label + " : Tâches signale les tâches rangées dans leur appli", /rangées dans leur appli/.test(vues));
+    // planning de la semaine : tout est croisé, les tâches sans date restent visibles
+    await page.evaluate(() => (location.hash = "semaine"));
+    const sem = await page.locator("#v-semaine").innerText();
+    check(label + " : Planning croise cours IUT, séances, échéances (dont Métrologie)", /Cours fictif/.test(sem) && /Muscu/.test(sem) && /Métrologie/.test(sem) && /Fiche de lecture philo/.test(sem));
+    check(label + " : Planning garde les tâches d'école sans date", /Relire le cours de VBA/.test(await page.locator("#ailleurs").innerText()));
+    check(label + " : pas de défilement horizontal (planning)", await noHScroll(page));
+    // le soir : toujours une seule saisie humeur/énergie
+    await page.clock.setFixedTime(new Date("2026-12-03T20:30:00+01:00"));
+    await page.evaluate(() => (location.hash = "aujourdhui")); await page.reload();
+    await until(async () => /Fermer ta journée/.test(await page.locator("#ritual").innerText()), 8000);
+    check(label + " : une seule saisie humeur/énergie le soir", (await humeurs()) === 1);
+    check(label + " : pas de défilement horizontal (soir)", await noHScroll(page));
+    await page.screenshot({ path: path.join(SHOTS, "accueil-soir-" + slug + ".png"), fullPage: true });
+    // menu « Plus »
+    if (opts.viewport.width <= 860) {
+      await page.click("#more-btn");
+      const items = await page.locator("#more a:visible .lbl").allInnerTexts();
+      check(label + " : « Plus » ouvre Projets, Idées, Équipe, Réglages", items.map((t) => t.trim()).join(",") === "Projets,Idées,Équipe,Réglages", items.join(","));
+      await page.screenshot({ path: path.join(SHOTS, "plus-ouvert-" + slug + ".png") });
+      await page.click("#more a:has-text('Équipe')");
+      check(label + " : « Plus » mène à l'Équipe et se referme", (await page.evaluate(() => location.hash)) === "#equipe" && !(await page.isVisible("#more a")));
+    } else await page.screenshot({ path: path.join(SHOTS, "plus-ouvert-" + slug + ".png") });
+    await page.waitForTimeout(300);
+    check(label + " : filtre d'affichage seulement, tâches du dépôt intactes", JSON.stringify(mock.json("tasks.json")) === avant);
+    await ctx.close();
+  }
+
   // ---------- 2. Cocher, ajouter, hors ligne, conflit, ticket (ordinateur) ----------
   {
     const mock = new MockGitHub(DATA);
     const { ctx, page } = await setup({ viewport: { width: 1280, height: 800 } }, mock);
     await page.goto(BASE);
     await connectToken(page);
-    await page.goto(BASE + "#aujourdhui");
-    await page.waitForSelector("#f-title");
+    const firstToday = async () => { await page.evaluate(() => (location.hash = "taches")); await page.click("#tk-tabs button:has-text(\"Aujourd'hui\")"); await page.waitForSelector("#tk-body .row:not(.done) .t"); return (await page.locator("#tk-body .row:not(.done) .t").first().textContent()).trim(); };
+    const doneFirst = async () => page.locator("#tk-body .row:not(.done) .box").first().click();
 
-    // cocher une tâche (« C'est fait » sur la tâche du moment)
-    const t1 = (await page.textContent("#f-title")).trim();
-    await page.click("#focus button:has-text(\"C'est fait\")");
+    // cocher une tâche (onglet Tâches · Aujourd'hui)
+    const t1 = await firstToday();
+    await doneFirst();
     const done1 = await until(() => { const t = mock.json("tasks.json").items.find((x) => x.title === t1); return t && t.done === true && /^\d{4}-\d{2}-\d{2}$/.test(t.doneAt || ""); }, 8000, "cocher");
     check("cocher une tâche : écrite dans le dépôt (done + doneAt)", done1, t1);
     check("message de commit « app : tasks »", mock.commits.some((c) => c.message === "app : tasks"));
 
-    // ajouter une tâche (saisie express)
+    // ajouter une tâche (saisie express, depuis l'accueil)
+    await page.evaluate(() => (location.hash = "aujourdhui"));
     await page.click(".qa-open");
     await page.fill("#qa-title", "Tâche de test #essai");
     await page.click("#qa-when button:has-text(\"Aujourd'hui\")");
     await page.click("#qa-form button[type=submit]");
     const added = await until(() => mock.json("tasks.json").items.some((x) => x.title === "Tâche de test" && x.when === "today" && (x.tags || []).includes("essai") && x.done === false), 8000, "ajout");
     check("ajouter une tâche : écrite dans le dépôt (when, tags)", added);
-    check("ajouter une tâche : visible dans Aujourd'hui", await page.isVisible("#next-list .row .t:text-is('Tâche de test'), #f-title:text-is('Tâche de test')"));
+    check("ajouter une tâche : visible dans Tâches · Aujourd'hui", await until(async () => (await firstToday(), await page.locator("#tk-body .row .t:text-is('Tâche de test')").count()) > 0, 5000));
+    await page.evaluate(() => (location.hash = "aujourdhui"));
 
     // hors ligne : on continue à travailler, rien n'est perdu
     const putsBefore = mock.requests.filter((r) => r.method === "PUT").length;
@@ -175,13 +246,13 @@ const VIEWS = ["aujourdhui", "taches", "projets", "notes", "semaine", "equipe", 
     void hab;
 
     // conflit : Léon écrit dans le dépôt pendant que l'appareil modifie le même document
-    const t2 = (await page.textContent("#f-title")).trim();
+    const t2 = await firstToday();
     mock.external("tasks.json", (d) => {
       d.items.push({ id: "leon0001", title: "Ajoutée par Léon", prio: "moyenne", due: null, done: false, doneAt: null, created: today, byClaude: true, when: "inbox" });
       const x = d.items.find((y) => y.title === t2); if (x) x.prio = "basse"; // autre champ de la même tâche
     });
     mock.external("equipe.json", (d) => { d.tickets.push({ id: "leon0002", n: 99, demande: "Ticket créé par Léon pendant ce temps", statut: "nouveau", created: new Date().toISOString(), source: "bureau", journal: [] }); });
-    await page.click("#focus button:has-text(\"C'est fait\")");                  // modifie la tâche t2 (done)
+    await doneFirst();                                                            // modifie la tâche t2 (done)
     await page.click(".qa-open"); await page.fill("#qa-title", "Ajoutée sur l'appareil"); await page.click("#qa-form button[type=submit]");
     const merged = await until(() => { const it = mock.json("tasks.json").items; const x = it.find((y) => y.title === t2); return it.some((y) => y.id === "leon0001") && it.some((y) => y.title === "Ajoutée sur l'appareil") && x && x.done === true && x.prio === "basse"; }, 10000, "conflit");
     check("conflit (dépôt modifié avant l'envoi) : tâche de Léon + tâche de l'appareil + les deux champs de la tâche modifiée gardés", merged);
@@ -195,8 +266,9 @@ const VIEWS = ["aujourdhui", "taches", "projets", "notes", "semaine", "equipe", 
     check("conflit : la tâche de Léon apparaît dans l'app", await until(async () => (await page.evaluate(() => (location.hash = "taches"), null), await page.click("#tk-tabs button:has-text('Boîte de réception')"), await page.locator("text=Ajoutée par Léon").count()) > 0, 5000));
 
     // ticket pour Léon (remplace le copilote)
-    await page.evaluate(() => (location.hash = "aujourdhui"));
-    await page.click("#focus button:has-text('Demander à Léon')");
+    await firstToday();
+    await page.locator("#tk-body .row:not(.done) button[title^='Quand je la fais']").first().click();
+    await page.click("#tk-body .tdetail button:has-text('Demander à Léon')");
     await page.waitForTimeout(150);
     check("« Demander à Léon » prépare une demande dans l'onglet Équipe", (await page.inputValue("#eq-text")).startsWith("Aide-moi sur la tâche"));
     await page.fill("#eq-text", "Test : compare deux mutuelles");

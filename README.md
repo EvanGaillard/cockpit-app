@@ -46,10 +46,11 @@ Le bouton **Tester le jeton** vérifie l'accès sans rien écrire.
 - La synchronisation n'a lieu que quand l'app est ouverte (à l'ouverture, au retour du réseau, puis chaque minute).
 
 ## Développement
-- **Fichiers** : `index.html`, `styles.css`, `app.js` (écrans), `store.js` (stockage local et synchronisation GitHub), `merge.js` (fusion), `sw.js` (hors ligne), `manifest.webmanifest`, `fonts/`, `icons/`.
+- **Fichiers** : `index.html`, `styles.css`, `app.js` (écrans), `domaines.js` (domaine d'une tâche : philo, sport, école ; filtre d'affichage), `store.js` (stockage local et synchronisation GitHub), `merge.js` (fusion), `sw.js` (hors ligne), `manifest.webmanifest`, `fonts/`, `icons/`.
 - **Nouvelle version** : changer `VERSION` dans `sw.js` et `APP_VERSION` dans `app.js`.
 - **Tests** (Node et Playwright), sur des **données fictives** (`tests/fixtures/`) :
   - `node tests/merge.test.js` : fusion ;
+  - `node tests/domaines.test.js` : règles du filtre par domaine ;
   - `node tests/run-tests.js <dossier de captures>` : navigateur, avec un faux GitHub multi-dépôts. Ils couvrent :
     - le téléphone et l'ordinateur ;
     - la lecture et l'écriture ;
