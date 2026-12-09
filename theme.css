@@ -167,7 +167,7 @@ body { color: var(--ld-ink); font-size: 15px; -webkit-font-smoothing: antialiase
   .nav .plus { width: 64px; height: 56px; border-radius: 16px; background: var(--ld-ink); color: var(--ld-on-ink); border: 0; }
   .nav .plus .lbl { color: var(--ld-on-ink); }
   .more { display: none; position: fixed; z-index: 30; right: max(12px, env(safe-area-inset-right, 0px)); bottom: calc(84px + env(safe-area-inset-bottom, 0px)); width: min(240px, calc(100vw - 24px)); margin: 0; padding: 8px; gap: 2px;
-    background: rgba(28, 28, 32, .92); -webkit-backdrop-filter: var(--ld-blur); backdrop-filter: var(--ld-blur); border: 1px solid var(--ld-line-strong); border-radius: var(--ld-r-panel); box-shadow: var(--ld-edge); }
+    background: #1c1c20; -webkit-backdrop-filter: var(--ld-blur); backdrop-filter: var(--ld-blur); border: 1px solid var(--ld-line-strong); border-radius: var(--ld-r-panel); box-shadow: var(--ld-edge); }
   .more.open { display: flex; }
   .more-h { padding: 6px 12px 4px; }
   .more a { width: auto; height: 48px; flex-direction: row; justify-content: flex-start; gap: 12px; padding: 0 12px; color: var(--ld-ink); }
