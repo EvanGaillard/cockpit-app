@@ -91,6 +91,34 @@ t("equipe : numéro de ticket en double renuméroté", () => {
   assert.strictEqual(byId.leon, 2); assert.strictEqual(byId.app1, 3);
 });
 
+// Cahiers GoodNotes (ticket #11) : nouveau tableau `academie.cahiers`, absent de la base
+t("academie.cahiers : tableau absent de la base, ajouts des deux côtés gardés", () => {
+  const b = { devoirs: [{ id: "d1", titre: "Exemple" }] };
+  const local = cl(b); local.cahiers = [{ id: "c1", titre: "Cahier appli", statut: "demande", maj: "2026-12-09T10:00:00Z" }];
+  const remote = cl(b); remote.cahiers = [{ id: "c2", titre: "Cahier autre appareil", statut: "demande", maj: "2026-12-09T10:01:00Z" }];
+  const m = M.mergeDoc("academie", b, local, remote, {});
+  assert.deepStrictEqual(m.cahiers.map((x) => x.id).sort(), ["c1", "c2"]);
+});
+
+t("academie.cahiers : demande de l'appli + devoir modifié par la routine", () => {
+  const b = { devoirs: [{ id: "d1", titre: "Exemple", statut: "nouveau" }] };
+  const local = cl(b); local.cahiers = [{ id: "c1", titre: "Cahier", statut: "demande" }];
+  const remote = cl(b); remote.devoirs[0].statut = "attribue";
+  const m = M.mergeDoc("academie", b, local, remote, {});
+  assert.strictEqual(m.cahiers.length, 1); assert.strictEqual(m.devoirs[0].statut, "attribue");
+});
+
+t("academie.cahiers : annulation et prise en charge en même temps, `maj` le plus récent gagne, champs de la routine gardés", () => {
+  const b = { cahiers: [{ id: "c1", titre: "Cahier", statut: "demande", maj: "2026-12-09T10:00:00Z" }] };
+  const routine = cl(b); Object.assign(routine.cahiers[0], { statut: "pret", lien: "https://drive.example/f", pages: 12, maj: "2026-12-09T11:00:00Z" });
+  const appli = cl(b); Object.assign(appli.cahiers[0], { statut: "annule", maj: "2026-12-09T10:30:00Z" });
+  const m = M.mergeDoc("academie", b, appli, routine, { preferLocal: true });
+  assert.strictEqual(m.cahiers[0].statut, "pret"); assert.strictEqual(m.cahiers[0].lien, "https://drive.example/f"); assert.strictEqual(m.cahiers[0].pages, 12);
+  const appli2 = cl(b); Object.assign(appli2.cahiers[0], { statut: "annule", maj: "2026-12-09T12:00:00Z" });
+  const routine2 = cl(b); Object.assign(routine2.cahiers[0], { statut: "en_cours", maj: "2026-12-09T11:00:00Z" });
+  assert.strictEqual(M.mergeDoc("academie", b, appli2, routine2, { preferLocal: false }).cahiers[0].statut, "annule");
+});
+
 t("format d'écriture identique aux fichiers du dépôt (clés triées, indentation 1)", () => {
   const fs = require("fs"), path = require("path");
   const dir = path.join(__dirname, "fixtures"); // données fictives

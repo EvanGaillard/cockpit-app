@@ -161,3 +161,21 @@ a.btn { text-decoration: none; display: inline-block; }
 .badge[hidden] { display: none; }
 .urgence { margin: 10px 0 0; padding: 10px 12px; border-radius: 12px; background: #FFF7E8; font-size: 14px; }
 .bulle .btn.sm { margin-left: 6px; padding: 4px 8px; font-size: 12px; }
+/* cahiers GoodNotes (ticket #11) */
+.ca-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+.ca-head h2 { margin: 0; }
+.ca-list { display: grid; gap: 10px; margin-top: 10px; }
+.ca { border-left: 4px solid var(--c, var(--line)); padding: 6px 0 6px 12px; display: grid; gap: 6px; min-width: 0; }
+.ca-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
+.ca-top > div { min-width: 0; }
+.ca-top b { display: block; overflow-wrap: anywhere; }
+.ca .trav { flex: none; margin-top: 2px; }
+.ca p { margin: 0; overflow-wrap: anywhere; }
+.ca .row .btn { text-decoration: none; display: inline-flex; align-items: center; }
+.ca-form { border-top: 1px dashed var(--line); padding-top: 12px; margin-top: 10px; }
+.ca-choix { display: grid; gap: 6px; }
+.ca-l { font-size: 14px; font-weight: 600; color: var(--muted); }
+.ca-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.ca-chips .pill { min-height: 44px; font-size: 14px; padding: 6px 14px; }
+.ca-chips .pill.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+.cahiers .btn { min-height: 44px; }
