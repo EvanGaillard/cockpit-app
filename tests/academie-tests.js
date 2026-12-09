@@ -36,7 +36,7 @@ const VIEWS = ["accueil", "profs", "matieres", "seances", "idees", "reglages"];
     const { ctx, page } = await setup(opts, mock);
     check(label + " : Cockpit réglé", await cockpitConnect(page));
     await page.goto(BASE + "#aujourdhui");
-    await page.click(".acadlink");
+    await page.click(".appl.a-acad");
     check(label + " : bouton « Académie » du Cockpit ouvre l'Académie", await until(async () => (await page.title()) === "Académie"));
     await page.goto(BASE + "academie/");
     check(label + " : réglages du Cockpit repris tout seuls, synchro « À jour »", await until(async () => (await page.textContent("#sync-t")) === "À jour"));

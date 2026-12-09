@@ -10,6 +10,10 @@
  *  et remet style à null quand le travail est fini. Un « en_cours » sans nouvelle depuis 3 h est considéré comme bloqué (on peut relancer).
  *  messages (ticket « parler aux profs ») : [{id, prof: id de la personne, de: evan|prof, texte, at, statut: envoye|repondu|erreur (messages d'Evan),
  *  reponseA: id du message d'Evan (réponses), maj}]. L'appli écrit les messages d'Evan ; la routine de Margaux écrit les réponses et passe le statut.
+ *  cahiers (ticket #11, « Cahier GoodNotes », tableau facultatif, absent = vide) : [{id, titre, matiere, devoir (id ou null), type: exercices|cours,
+ *  corriges: alterne|fin, note (300 car. au plus), statut: demande|en_cours|pret|annule|erreur, created, maj, app: "iut" (facultatif), pages, lien, resume, erreur}].
+ *  L'appli écrit seulement « demande » et « annule » ; la routine de Margaux fabrique le PDF, le range dans Drive et écrit le reste.
+ *  Répartition : l'IUT montre les cahiers créés dans l'IUT (app: "iut") ou de matière « iut » ; l'Académie montre les autres.
  *  Règle : due = date CONFIRMÉE de la prochaine échéance, sinon null ; l'agenda n'est rempli que pour une date confirmée.
  * {maj, bureau, matieres:[{id,nom,prof,couleur,maison,ordre}], devoirs:[{id,titre,matiere,prof,due,source,docs,statut,manque,rendu,tache,created,maj}],
  *  seances:[{id,date,matiere,prof,mode,duree,bilan,suite,note,maj}], idees:[{id,texte,created,statut,reponse,maj}], prochaine:{matiere,raison,date}}
@@ -17,7 +21,7 @@
  * L'IA n'est pas dans l'app : les profs travaillent dans le bureau de Margaux et écrivent ce document avec ldata. */
 (function () {
   "use strict";
-  const APP_VERSION = "0.6.4";
+  const APP_VERSION = "0.7.0";
   // Deux applis, un seul code : l'Académie (apprentissages perso) et l'IUT (école et alternance, sobre).
   // L'IUT charge ce fichier avec self.ACAD_MODE = "iut". Les données ne bougent pas : devoirs dans « academie », EDT et contacts dans « iut ».
   const IUT = self.ACAD_MODE === "iut";
@@ -230,6 +234,9 @@
     $$(".tabs a").forEach((a) => a.classList.toggle("on", a.dataset.v === (view === "devoir" ? "devoirs" : view === "prof" ? "profs" : view)));
     const nl = PERSONNES.reduce((n, pp) => n + nonLus(pp.id), 0), pb = $("#pf-badge"); if (pb) { pb.hidden = !nl; pb.textContent = nl; }
     $$(".view").forEach((v) => (v.hidden = v.dataset.view !== view));
+    // une seule zone « cahier » à la fois dans la page (les vues cachées gardent sinon leur ancien contenu)
+    if (view !== "seances" && $("#ca-zone")) $("#ca-zone").innerHTML = "";
+    if (view !== "devoir" && $("#dv-detail")) $("#dv-detail").innerHTML = "";
     const open = (A.devoirs || []).filter(OPEN);
     const b = $("#dv-badge"); if (b) { b.hidden = !open.length; b.textContent = open.length; }
     ({ accueil: rAccueil, devoirs: rDevoirs, devoir: rDevoir, profs: rProfs, prof: rProf, matieres: rMatieres, seances: rSeances, idees: rIdees, reglages: rReglages, edt: rEdt, contacts: rContacts })[view]();
@@ -296,6 +303,82 @@
     return '<div class="card travail trav-' + esc(t.statut) + '" id="dv-travail"><h2>Travail demandé</h2>' + body + "</div>";
   }
 
+  // ---------- cahiers GoodNotes (ticket #11) ----------
+  // L'appli dépose une demande dans le document ; la routine de Margaux fabrique le PDF, le range dans Drive et renvoie le lien.
+  const CA_ST = { demande: "Demandé", en_cours: "En fabrication", pret: "Prêt", erreur: "À reprendre" };
+  const CA_TYPE = { exercices: "Exercices", cours: "Cours" };
+  const CA_COR = { alterne: "Après chaque exercice", fin: "À la fin (examen blanc)" };
+  const caIut = (c) => c.app === "iut" || c.matiere === "iut";
+  const cahiersIci = () => (Array.isArray(A.cahiers) ? A.cahiers : []).filter((c) => c && c.id && CA_ST[c.statut] && (IUT ? caIut(c) : !caIut(c))).sort((a, b) => (b.created || "").localeCompare(a.created || ""));
+  // brouillon du formulaire, gardé en mémoire pour survivre à un nouvel affichage (synchro) : cle = "libre" ou "d:<id du devoir>"
+  let caDraft = null;
+  const caOuvrir = (cle, pref) => { caDraft = Object.assign({ cle, titre: "", matiere: null, devoir: null, type: "exercices", corriges: "alterne", note: "" }, pref); };
+  function caChoix(label, key, opts) {
+    return '<div class="ca-choix"><span class="ca-l" id="ca-l-' + key + '">' + esc(label) + '</span><div class="ca-chips" role="group" aria-labelledby="ca-l-' + key + '">' +
+      Object.keys(opts).map((k) => '<button type="button" class="pill' + (caDraft[key] === k ? " on" : "") + '" aria-pressed="' + (caDraft[key] === k) + '" data-ca-' + key + '="' + k + '">' + esc(opts[k]) + "</button>").join("") + "</div></div>";
+  }
+  function caFormHtml() {
+    const f = caDraft, libre = f.cle === "libre";
+    return '<form class="form ca-form" id="ca-form" novalidate>' +
+      '<label>Sujet du cahier<input id="ca-titre" maxlength="160" autocomplete="off" value="' + esc(f.titre) + '"></label>' +
+      (libre ? '<label>Matière<select id="ca-mat">' + mats().map((m) => '<option value="' + esc(m.id) + '"' + (m.id === f.matiere ? " selected" : "") + ">" + esc(m.nom) + "</option>").join("") + "</select></label>"
+        : '<p class="meta">Matière : ' + esc(mat(f.matiere).nom.split(" · ")[0]) + " · rattaché à ce devoir</p>") +
+      caChoix("Type", "type", CA_TYPE) + caChoix("Corrigés", "corriges", CA_COR) +
+      '<label>Précision (facultatif)<textarea id="ca-note" rows="2" maxlength="300" placeholder="Chapitres, niveau, nombre d\'exercices…">' + esc(f.note) + "</textarea></label>" +
+      '<div class="row end"><button class="btn ghost" type="button" data-ca-fermer>Fermer</button><button class="btn primary" type="submit">Demander le cahier</button></div></form>';
+  }
+  function caLigne(c) {
+    const m = mat(c.matiere), bloque = travBloque(c), st = bloque ? "erreur" : c.statut;
+    const lien = safeUrl(c.lien);
+    let body = "";
+    if (c.statut === "demande") body = '<p class="hint">Margaux le fabrique à son prochain passage (une fois par heure).</p><div class="row"><button class="btn" type="button" data-ca-annule="' + esc(c.id) + '">Annuler la demande</button></div>';
+    else if (bloque) body = '<p class="hint">Pas de nouvelles depuis plus de 3 h : tu peux relancer la demande.</p><div class="row"><button class="btn" type="button" data-ca-relance="' + esc(c.id) + '">Relancer</button></div>';
+    else if (c.statut === "en_cours") body = '<p class="hint">Margaux le fabrique. Le lien arrivera ici.</p>';
+    else if (c.statut === "pret") body = (c.resume ? '<p class="pre">' + esc(c.resume) + "</p>" : "") + (lien ? '<div class="row"><a class="btn primary" href="' + esc(lien) + '" target="_blank" rel="noopener">Ouvrir dans Drive</a></div>' : '<p class="hint">Lien Drive à vérifier : demande-le à Margaux.</p>');
+    else if (c.statut === "erreur") body = '<p class="hint">Le cahier n\'a pas pu être fait.' + (c.erreur ? " " + esc(c.erreur) : "") + '</p><div class="row"><button class="btn" type="button" data-ca-relance="' + esc(c.id) + '">Redemander</button></div>';
+    const pages = c.statut === "pret" && Number(c.pages) > 0 ? " · " + Number(c.pages) + " pages" : "";
+    return '<div class="ca" style="--c:' + esc(col(m.couleur)) + '"><div class="ca-top"><div><b>' + esc(c.titre || "Cahier") + '</b><span class="meta">' + esc(m.nom.split(" · ")[0]) + " · " + esc(CA_TYPE[c.type] || "Exercices") + " · corrigés " + esc((CA_COR[c.corriges] || CA_COR.alterne).toLowerCase()) + pages + " · " + esc(fdate(c.created)) + "</span></div>" +
+      '<span class="trav trav-' + esc(st) + '">' + esc(bloque ? "Sans nouvelles" : CA_ST[c.statut]) + "</span></div>" + (c.note ? '<p class="meta">Précision : ' + esc(c.note) + "</p>" : "") + body + "</div>";
+  }
+  function bindCahiers(root, rerender) {
+    const f = $("#ca-form", root);
+    if (f) {
+      $$("[data-ca-type]", f).forEach((b) => b.addEventListener("click", () => { caDraft.type = b.dataset.caType; rerender(); }));
+      $$("[data-ca-corriges]", f).forEach((b) => b.addEventListener("click", () => { caDraft.corriges = b.dataset.caCorriges; rerender(); }));
+      $("#ca-titre", f).addEventListener("input", (e) => (caDraft.titre = e.target.value));
+      $("#ca-note", f).addEventListener("input", (e) => (caDraft.note = e.target.value));
+      const ms = $("#ca-mat", f); if (ms) ms.addEventListener("change", (e) => (caDraft.matiere = e.target.value));
+      $("[data-ca-fermer]", f).addEventListener("click", () => { caDraft = null; rerender(); });
+      f.addEventListener("submit", (e) => {
+        e.preventDefault();
+        const sel = $("#ca-mat", f); if (sel) caDraft.matiere = sel.value;
+        const titre = String(caDraft.titre || "").trim().slice(0, 160); if (!titre) { toast("Écris le sujet du cahier"); $("#ca-titre", f).focus(); return; }
+        const note = String(caDraft.note || "").trim().slice(0, 300);
+        const c = Object.assign({ id: uid(), titre, matiere: caDraft.matiere || (mats()[0] || {}).id || null, devoir: caDraft.devoir || null, type: CA_TYPE[caDraft.type] ? caDraft.type : "exercices", corriges: CA_COR[caDraft.corriges] ? caDraft.corriges : "alterne", note: note || null, statut: "demande", created: now(), maj: now(), pages: null, lien: null, resume: null, erreur: null }, IUT ? { app: "iut" } : {});
+        caDraft = null;
+        save((d) => { if (!Array.isArray(d.cahiers)) d.cahiers = []; d.cahiers.push(c); });
+        toast("Cahier demandé : Margaux le fabrique dans l'heure");
+      });
+    }
+    $$("[data-ca-annule]", root).forEach((b) => b.addEventListener("click", () => save((d) => { const x = (d.cahiers || []).find((y) => y.id === b.dataset.caAnnule); if (x && x.statut === "demande") { x.statut = "annule"; x.maj = now(); } })));
+    $$("[data-ca-relance]", root).forEach((b) => b.addEventListener("click", () => {
+      save((d) => { const x = (d.cahiers || []).find((y) => y.id === b.dataset.caRelance); if (x && (x.statut === "erreur" || travBloque(x))) { x.statut = "demande"; x.maj = now(); } });
+      toast("Demande relancée");
+    }));
+  }
+  // zone « Cahiers » de l'onglet Séances (même place dans les deux applis) : demande libre et liste
+  function rCahiers() {
+    const el = $("#ca-zone"); if (!el) return;
+    const list = cahiersIci(), libre = caDraft && caDraft.cle === "libre";
+    el.innerHTML = '<div class="card cahiers"><div class="ca-head"><h2>Cahiers GoodNotes</h2>' + (libre ? "" : '<button class="btn" type="button" data-ca-libre>Demander un cahier</button>') + "</div>" +
+      '<p class="hint">Un PDF de cours ou d\'exercices à remplir à la main dans GoodNotes. Margaux le fabrique et le range dans Drive.</p>' +
+      (libre ? caFormHtml() : "") +
+      '<div class="ca-list" id="ca-list">' + (list.length ? list.map(caLigne).join("") : '<p class="empty">Aucun cahier pour l\'instant.</p>') + "</div></div>";
+    const b = $("[data-ca-libre]", el);
+    if (b) b.addEventListener("click", () => { caOuvrir("libre", { matiere: IUT ? "iut" : (mats()[0] || {}).id }); rCahiers(); $("#ca-titre", el).focus(); });
+    bindCahiers(el, rCahiers);
+  }
+
   // ---------- fiche d'un devoir ----------
   const DOC_T = { sujet: "Sujet", consigne: "Consigne", exemple: "Exemples", annale: "Annales", cours: "Cours", td: "TD", autre: "Autres" };
   const OU = { pc: "sur le PC", drive: "Google Drive", moodle: "Moodle" };
@@ -330,9 +413,9 @@
       '<div class="k">Statut</div><div class="v"><select data-st="' + esc(d.id) + '" aria-label="Statut du devoir">' + opts + "</select></div>" +
       '<div class="k">Agenda</div><div class="v" id="dv-agenda">' + esc(agTxt) + "</div></div>" +
       samuelHtml({ devoir: d, matiere: d.matiere }) +
-      '<div class="row"><button class="btn primary" type="button" data-work' + (travActif(d) ? " disabled" : "") + ">" + (travActif(d) ? "Déjà demandé" : samStyle({ devoir: d, matiere: d.matiere }) === "defi" ? "Lancer le défi" : "Travailler dessus") + '</button><button class="btn" type="button" data-ask>Demander à Margaux</button><button class="btn ghost" type="button" data-bureau>Ouvrir le bureau (secours)</button></div>' +
+      '<div class="row"><button class="btn primary" type="button" data-work' + (travActif(d) ? " disabled" : "") + ">" + (travActif(d) ? "Déjà demandé" : samStyle({ devoir: d, matiere: d.matiere }) === "defi" ? "Lancer le défi" : "Travailler dessus") + '</button><button class="btn" type="button" data-ask>Demander à Margaux</button><button class="btn" type="button" data-cahier>Cahier GoodNotes</button><button class="btn ghost" type="button" data-bureau>Ouvrir le bureau (secours)</button></div>' +
       '<p class="hint">« Travailler dessus » confie le devoir au prof sans que tu aies à rester : le rendu arrive ici.</p></div>' +
-      travailHtml(d) +
+      travailHtml(d) + cahierDevoirHtml(d) +
       '<div class="grid2"><div class="card"><h2>Consigne</h2>' + (d.consigne ? "<p class=\"pre\">" + esc(d.consigne) + "</p>" : '<p class="empty">Pas encore résumée.</p>') + (docs.filter((x) => x.type === "sujet" || x.type === "consigne").length ? '<div id="dv-sujet"><p class="hint">' + (d.consigne ? "Le texte complet est dans :" : "En attendant, le texte de la consigne est dans :") + "</p>" + docs.filter((x) => x.type === "sujet" || x.type === "consigne").map((x) => '<p class="sujet"><b>' + esc(x.nom) + "</b> <span class=\"meta\">" + esc(OU[x.ou] || "à localiser") + "</span></p>").join("") + "</div>" : "") + (d.consigneSource ? '<p class="hint">Source : ' + esc(d.consigneSource) + "</p>" : "") +
       (safeUrl(d.moodle) ? '<p><a href="' + esc(safeUrl(d.moodle)) + '" target="_blank" rel="noopener">Page du cours sur Moodle</a></p>' : "") + "</div>" +
       '<div class="card"><h2>Échéances</h2><div id="dv-ech">' + echHtml + "</div></div></div>" +
@@ -362,8 +445,21 @@
     });
     const an = $("#dv-detail [data-trav-annule]");
     if (an) an.addEventListener("click", () => save((doc) => { const x = doc.devoirs.find((y) => y.id === d.id); if (x && x.travail && x.travail.statut === "demande") { x.travail.statut = "annule"; x.travail.style = null; x.travail.maj = now(); x.maj = now(); } }));
+    // Cahier GoodNotes : formulaire prérempli avec le titre et la matière du devoir
+    $("#dv-detail [data-cahier]").addEventListener("click", () => {
+      if (!(caDraft && caDraft.cle === "d:" + d.id)) { caOuvrir("d:" + d.id, { titre: d.titre || "", matiere: d.matiere || "iut", devoir: d.id }); rDevoir(); }
+      const z = $("#dv-cahier"); if (z) z.scrollIntoView({ block: "start", behavior: "smooth" }); const ti = $("#ca-titre", z || document); if (ti) ti.focus({ preventScroll: true });
+    });
+    if ($("#dv-cahier")) bindCahiers($("#dv-cahier"), rDevoir);
     // secours : l'ancien parcours (copie de la demande + ouverture du bureau de Margaux)
     $("#dv-detail [data-bureau]").addEventListener("click", () => { const st = samStyle(rd); const txt = withSamuel(rd, demandeTxt(st)); forgetSamuel(); rDevoir(); ask(txt); });
+  }
+
+  function cahierDevoirHtml(d) {
+    const open = caDraft && caDraft.cle === "d:" + d.id, list = cahiersIci().filter((c) => c.devoir === d.id);
+    if (!open && !list.length) return "";
+    return '<div class="card cahiers" id="dv-cahier"><h2>Cahier GoodNotes</h2>' + (open ? caFormHtml() : "") + (list.length ? '<div class="ca-list">' + list.map(caLigne).join("") + "</div>" : "") +
+      '<p class="hint">Tous tes cahiers sont dans l\'onglet <a href="#seances">Séances</a>.</p></div>';
   }
 
   function rDevoirs() {
@@ -397,6 +493,7 @@
   function openSeance(mid) { const f = $("#se-form"); f.hidden = false; fillMatSelect($("#se-mat"), mid || "philo"); $("#se-bilan").focus(); }
 
   function rSeances() {
+    rCahiers();
     const list = seancesIci().sort((a, b) => (b.date || "").localeCompare(a.date || ""));
     $("#se-list").innerHTML = list.length ? list.map((s) => { const m = mat(s.matiere); return '<div class="card se" style="--c:' + esc(col(m.couleur)) + '"><div class="se-top"><span class="chip" style="background:' + esc(col(m.couleur)) + '">' + esc(m.nom.split(" · ")[0]) + "</span><span class=\"meta\">" + esc(fdate(s.date)) + " · " + esc(s.prof || m.prof) + " · " + (s.mode === "oral" ? "oral" : "écrit") + (s.duree ? " · " + esc(s.duree) + " min" : "") + "</span></div>" + (s.bilan ? "<p>" + esc(s.bilan) + "</p>" : "") + (s.suite ? '<p class="hint"><b>Ensuite :</b> ' + esc(s.suite) + "</p>" : "") + (s.note ? '<p class="hint">Note : <code>' + esc(s.note) + "</code></p>" : "") + "</div>"; }).join("") : '<p class="empty">Pas encore de séance. La première, c\'est 20 minutes avec Nour ?</p>';
   }
@@ -620,7 +717,7 @@
 
   // ---------- navigation et formulaires ----------
   function go(v) { if (location.hash !== "#" + v) location.hash = v; else { view = v; render(); } }
-  function route() { let v = (location.hash || "#accueil").slice(1); try { v = decodeURIComponent(v); } catch (er) { v = "accueil"; } current = null; if (v.startsWith("devoir/") && IUT) { current = v.slice(7); v = "devoir"; } else if (v.startsWith("prof/")) { current = v.slice(5); v = "prof"; } v = $('.view[data-view="' + v + '"]') ? v : "accueil"; if (IUT && v === "edt" && view !== "edt") entreeEdt(); view = v; render(); $("#main").focus({ preventScroll: true }); window.scrollTo(0, 0); }
+  function route() { let v = (location.hash || "#accueil").slice(1); try { v = decodeURIComponent(v); } catch (er) { v = "accueil"; } current = null; caDraft = null; if (v.startsWith("devoir/") && IUT) { current = v.slice(7); v = "devoir"; } else if (v.startsWith("prof/")) { current = v.slice(5); v = "prof"; } v = $('.view[data-view="' + v + '"]') ? v : "accueil"; if (IUT && v === "edt" && view !== "edt") entreeEdt(); view = v; render(); $("#main").focus({ preventScroll: true }); window.scrollTo(0, 0); }
 
   const on = (sel, ev, fn) => { const el = $(sel); if (el) el.addEventListener(ev, fn); };
   function bind() {
