@@ -36,7 +36,7 @@ const VIEWS = ["accueil", "edt", "devoirs", "contacts", "profs", "seances", "ide
     const { ctx, page } = await setup(opts, mock);
     check(label + " : Cockpit réglé", await cockpitConnect(page));
     await page.goto(BASE + "#aujourdhui");
-    await page.click(".iutlink");
+    await page.click(".appl.a-iut");
     check(label + " : bouton « IUT » du Cockpit ouvre l'appli IUT", await until(async () => (await page.title()) === "IUT"));
     await page.goto(BASE + "iut/");
     check(label + " : réglages du Cockpit repris tout seuls, synchro « À jour »", await until(async () => (await page.textContent("#sync-t")) === "À jour"));
@@ -62,9 +62,9 @@ const VIEWS = ["accueil", "edt", "devoirs", "contacts", "profs", "seances", "ide
     await page.screenshot({ path: path.join(SHOTS, slug + "-devoir.png"), fullPage: true });
     check(label + " : consulter ne modifie rien dans le dépôt", mock.commits.length === before);
     await page.evaluate(() => (location.hash = "devoir/dvxss001"));
+    check(label + " : titre piégé affiché comme du texte", await until(async () => (await page.textContent("#dv-detail")).includes("<img src=x onerror=alert(1)>")) && (await page.locator("#dv-detail img").count()) === 0);
     await page.evaluate(() => (location.hash = "devoir/%E0%A4%A"));
     check(label + " : adresse mal formée : pas de plantage, retour à l'accueil", await until(async () => /Bonjour|Bon après-midi|Bonsoir/.test(await page.textContent("#greet"))));
-    check(label + " : titre piégé affiché comme du texte", await until(async () => (await page.textContent("#dv-detail")).includes("<img src=x onerror=alert(1)>")) && (await page.locator("#dv-detail img").count()) === 0);
     await page.evaluate(() => (location.hash = "accueil"));
     check(label + " : lien « ← Cockpit » présent", (await page.getAttribute(".back", "href")) === "../");
     check(label + " : pas d'onglet Matières ni de montagnes (style sobre)", (await page.locator('.tabs a[href="#matieres"]').count()) === 0 && (await page.locator(".peaks").count()) === 0);
